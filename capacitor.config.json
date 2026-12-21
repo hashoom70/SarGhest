@@ -1,0 +1,13 @@
+{
+  "appId": "io.github.hashoom70.sareghest",
+  "appName": "SarGhest",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": false,
+    "minWebViewVersion": 99
+  },
+  "server": {
+    "errorPath": "webview-update.html"
+  }
+}

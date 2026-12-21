@@ -1,0 +1,266 @@
+@font-face {
+  font-family: Vazirmatn;
+  src: url(../fonts/Vazirmatn.woff2) format('woff2');
+  font-weight: 100 900;
+  font-display: block;
+}
+
+/* data-theme is always the resolved theme (light or dark), set by js/theme.js before
+   first paint, so a Light/Dark choice in Settings wins over the device setting. */
+:root {
+  --bg: #EDF0F3; --surface: #FFFFFF; --ink: #1A2331; --muted: #5E6B7C; --line: #D5DCE4;
+  --paid: #2E6B5C; --on-paid: #fff; --left: #CBD4DE; --hot: #B7791F; --hotbg: #FBF1DF; --err: #B3261E;
+  color-scheme: light;
+}
+:root[data-theme=dark] {
+  --bg: #121821; --surface: #1B2330; --ink: #E6EBF1; --muted: #95A2B3; --line: #2C3747;
+  --paid: #5BB39C; --on-paid: #0D1A16; --left: #333F50; --hot: #E3A948; --hotbg: #2E2717; --err: #F2B8B5;
+  color-scheme: dark;
+}
+
+*, *::before, *::after { box-sizing: border-box }
+html { -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100% }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font-family: Vazirmatn, system-ui, sans-serif; line-height: 1.6; font-size: 16px;
+  padding: var(--safe-area-inset-top, env(safe-area-inset-top, 0px)) var(--safe-area-inset-right, env(safe-area-inset-right, 0px)) var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) var(--safe-area-inset-left, env(safe-area-inset-left, 0px));
+}
+button, input, select { font: inherit; color: inherit }
+main { max-width: 560px; margin: 0 auto; padding: 8px 16px 160px } /* room for the round buttons */
+
+.top { display: flex; justify-content: space-between; align-items: center; min-height: 48px }
+.brand { font-weight: 800; font-size: 18px }
+button.icon {
+  inline-size: 44px; block-size: 44px; display: grid; place-items: center;
+  border: 0; background: none; border-radius: 50%; cursor: pointer; padding: 0; margin-inline-end: -10px;
+}
+button.icon svg { inline-size: 22px; block-size: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
+button.icon:active { background: var(--line) }
+button.icon[hidden] { display: none } /* display: grid above beat [hidden]: Install showed with no prompt (#61) */
+.top-actions { display: flex; align-items: center }
+.top-actions button.icon:not(:last-child) { margin-inline-end: 0 }
+:root[data-theme=dark] #themeBtn .to-dark, :root:not([data-theme=dark]) #themeBtn .to-light { display: none }
+
+/* summary */
+h1 { font-size: 15px; font-weight: 500; color: var(--muted); margin: 4px 0 2px }
+.total { font-size: 40px; font-weight: 800; letter-spacing: -.5px; line-height: 1.15; margin: 0; white-space: nowrap }
+.total.more { font-size: 26px; margin-block-start: 10px }
+.sub { color: var(--muted); font-size: 14px; margin: 4px 0 0 }
+.facts { display: flex; gap: 8px 22px; flex-wrap: wrap; margin: 16px 0 22px; font-size: 14px }
+.facts b { display: block; font-size: 18px; font-weight: 700; color: var(--ink); white-space: nowrap }
+.facts span { color: var(--muted) }
+
+.empty { text-align: center; padding: 40px 8px 24px }
+.empty h1 { font-size: 20px; color: var(--ink); font-weight: 700 }
+.empty p { color: var(--muted); margin: 8px auto 0; max-width: 34ch }
+
+/* commitment card */
+.card { background: var(--surface); border-radius: 14px; padding: 16px; border: 1px solid var(--line) }
+.loan { margin-bottom: 12px; cursor: pointer; display: block; inline-size: 100%; text-align: start }
+.loan.hot { border-color: var(--hot) }
+.loan.done { opacity: .62 }
+.row { display: flex; justify-content: space-between; align-items: baseline; gap: 8px }
+.name { font-weight: 700; font-size: 17px; overflow-wrap: anywhere }
+.rate { font-size: 14px; color: var(--muted); white-space: nowrap }
+.loan.hot .rate { color: var(--hot); font-weight: 700 }
+.ticks { display: grid; gap: 3px; margin: 12px 0 10px }
+.ticks i { display: block; height: 14px; border-radius: 2px; background: var(--left) }
+.ticks i.p { background: var(--paid) }
+.ticks i.n { outline: 2px solid var(--paid); outline-offset: -2px }
+.bar { height: 14px; border-radius: 4px; background: var(--left); margin: 12px 0 10px; overflow: hidden }
+.bar i { display: block; height: 100%; background: var(--paid) }
+/* Equal thirds when they fit; cells wrap onto new rows when the system font size makes them wider. */
+.nums { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 13px; color: var(--muted) }
+.nums > div { flex: 1 1 0; min-width: max-content }
+.nums + .nums { margin-top: 8px }
+.nums b { display: block; font-size: 15px; color: var(--ink); font-weight: 700; white-space: nowrap }
+.last { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted) }
+.last b { color: var(--ink); font-weight: 700 }
+.last .sub { display: block; margin-top: 4px; font-size: 12.5px }
+
+/* home: one compact row per commitment */
+.loan-row { display: block; inline-size: 100%; text-align: start; margin-bottom: 10px; padding: 14px 16px; cursor: pointer; font: inherit; color: inherit }
+.loan-row.hot { border-color: var(--hot) }
+.loan-row.done { opacity: .62 }
+.lr-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px }
+.lr-amt { font-weight: 700; font-size: 16px; white-space: nowrap }
+.mini { display: block; height: 6px; border-radius: 3px; background: var(--left); margin: 10px 0 8px; overflow: hidden }
+.mini i { display: block; height: 100%; background: var(--paid) }
+.lr-meta { display: block; font-size: 13.5px; color: var(--muted) }
+/* details sheet */
+#detailsBody .rate { margin: 0 0 4px }
+#detailsBody .rate.hot { color: var(--hot); font-weight: 700 }
+
+/* buttons */
+button.primary, button.secondary, button.danger {
+  font-weight: 700; padding: 12px 16px; border-radius: 12px; cursor: pointer; min-height: 48px;
+}
+button.primary { border: 0; background: var(--paid); color: var(--on-paid) }
+button.secondary { border: 1px solid var(--line); background: var(--surface) }
+button.danger { border: 1px solid var(--err); background: none; color: var(--err) }
+button.wide { inline-size: 100%; margin-top: 4px }
+button:disabled { opacity: .5 }
+:focus-visible { outline: 2px solid var(--paid); outline-offset: 2px }
+
+/* lump sum */
+h2 { font-size: 18px; margin: 32px 0 4px }
+.hint { color: var(--muted); font-size: 14px; margin: 0 0 12px }
+label { display: block; font-size: 14px; color: var(--muted); margin-bottom: 6px }
+input[type=text], input[type=date], select {
+  inline-size: 100%; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--bg); block-size: 46px; font-size: 16px;
+}
+input.big { font-size: 22px; font-weight: 700; block-size: auto; min-height: 56px }
+input.num { direction: ltr; text-align: end }
+[dir=rtl] input.num { text-align: right }
+/* Editor numbers are typed left to right, so they read and edit that way in both languages; a few
+   digits don't need the full width, which made the caret land far from the number (#56). */
+#editForm input.num { text-align: left; max-inline-size: 11rem }
+.lumpRow { display: flex; gap: 8px }
+.lumpRow select { inline-size: auto; flex: none }
+.opt { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; margin-top: 6px; font-size: 15px }
+.opt:first-child { margin-top: 14px }
+.opt.best { background: var(--hotbg) }
+.opt .save { font-weight: 800; font-size: 17px; white-space: nowrap }
+label.opt { justify-content: flex-start; color: var(--ink); cursor: pointer; margin-bottom: 0 }
+label.opt .opt-name { flex: 1; min-width: 0 }
+label.opt input { inline-size: 20px; block-size: 20px; flex: none; accent-color: var(--paid); margin: 0 }
+.opt.off { opacity: .55 }
+.opt.total { border-top: 1px solid var(--line); border-radius: 0; margin-top: 10px; padding-top: 12px; font-weight: 700 }
+.opt small { display: block; color: var(--muted); font-size: 13px }
+.foot { color: var(--muted); font-size: 12.5px; margin-top: 22px }
+
+/* update prompt: a pill in the bottom inline-end corner, above the safe area */
+/* Add: a round floating button at the bottom right, Material style, as asked (#71). */
+button.fab {
+  position: fixed; right: calc(20px + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+  bottom: calc(20px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  inline-size: 56px; block-size: 56px; border-radius: 50%; border: 0; padding: 0; cursor: pointer;
+  display: grid; place-items: center; background: var(--paid); color: var(--on-paid);
+  box-shadow: 0 6px 16px rgb(0 0 0 / .28);
+}
+button.fab svg { inline-size: 26px; block-size: 26px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round }
+button.fab:active { transform: scale(.96) }
+/* Lump sum: a smaller round button above Add (#80), centred on it. */
+button.fab.mini {
+  inline-size: 44px; block-size: 44px; right: calc(26px + var(--safe-area-inset-right, env(safe-area-inset-right, 0px)));
+  bottom: calc(88px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  background: var(--surface); color: var(--paid); border: 1px solid var(--line); box-shadow: 0 4px 12px rgb(0 0 0 / .2);
+}
+button.fab.mini svg { inline-size: 22px; block-size: 22px; stroke-width: 1.9; stroke-linejoin: round }
+button.fab[hidden] { display: none }
+/* Centred, so it never sits on the add button in the corner. */
+button.update {
+  position: fixed; z-index: 10; left: 50%; transform: translateX(-50%);
+  inset-block-end: calc(16px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 10px 18px;
+  border: 0; border-radius: 999px; background: var(--ink); color: var(--bg);
+  font-weight: 700; font-size: 15px; cursor: pointer; box-shadow: 0 8px 24px rgb(0 0 0 / .25);
+}
+button.update::before { content: '↻'; font-size: 18px; line-height: 1 }
+button.update[hidden] { display: none }
+@media (prefers-reduced-motion: no-preference) {
+  button.update:not([hidden]) { animation: rise .25s ease-out }
+  @keyframes rise { from { transform: translate(-50%, 12px); opacity: 0 } }
+}
+
+/* Full-screen pages (nav.js): slide in from the inline-end edge, like native screens. */
+.page {
+  position: fixed; inset: 0; background: var(--bg); overflow-y: auto; overscroll-behavior: contain;
+  visibility: hidden; transform: translateX(100%);
+}
+[dir=rtl] .page { transform: translateX(-100%) }
+.page.open { visibility: visible; transform: none; box-shadow: 0 0 32px rgb(0 0 0 / .2) }
+@media (prefers-reduced-motion: no-preference) {
+  .page { transition: transform .28s cubic-bezier(.2, .8, .2, 1), visibility 0s linear .28s }
+  .page.open { transition: transform .28s cubic-bezier(.2, .8, .2, 1), visibility 0s }
+}
+.appbar {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 4px;
+  /* Line the title up with the centred content column on wide screens. */
+  padding-block-start: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  padding-inline: max(4px, calc((100% - 560px) / 2 + 4px)) max(16px, calc((100% - 560px) / 2 + 16px));
+  min-height: calc(56px + var(--safe-area-inset-top, env(safe-area-inset-top, 0px)));
+  background: var(--bg); border-bottom: 1px solid var(--line);
+}
+button.icon.back { margin: 0 }
+[dir=rtl] .back svg { transform: scaleX(-1) }
+.appbar-title { margin: 0; font-size: 18px; font-weight: 700; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.appbar-title:focus { outline: none }
+.appbar-actions { margin-inline-start: auto; display: flex; gap: 2px; flex: none }
+.appbar .appbar-title { flex: 1 1 auto; min-width: 0 }
+.page-body { display: block; max-width: 560px; margin: 0 auto; padding: 8px 16px calc(24px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))) }
+.page input[type=text], .page input[type=date], .page select { background: var(--surface) }
+/* The editor's Save bar stays pinned to the bottom of the page, clear of the system navigation bar. */
+.actions.save-bar {
+  position: sticky; bottom: 0;
+  margin: 22px -16px calc(-24px - var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  padding: 12px 16px calc(12px + var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+  background: var(--bg); border-top: 1px solid var(--line);
+}
+.field { margin-top: 14px }
+.field small.hint, .field small.err, .field small.cal-echo { display: block; font-size: 12.5px; margin: 4px 0 0 }
+.field small.cal-echo { color: var(--muted) }
+.field small.hint { display: none } /* the text source of the tooltip (#82) */
+.page-body { position: relative }
+.tip {
+  position: absolute; z-index: 5; inset-inline: 12px; padding: 10px 12px; border-radius: 10px;
+  background: var(--ink); color: var(--bg); font-size: 13.5px; line-height: 1.55; box-shadow: 0 8px 24px rgb(0 0 0 / .3);
+}
+.tip::before { content: ''; position: absolute; top: -6px; left: calc(var(--arrow) - 12px - 6px); inline-size: 12px; block-size: 12px; background: inherit; transform: rotate(45deg) }
+button.info {
+  display: inline-grid; place-items: center; inline-size: 20px; block-size: 20px; margin-inline-start: 6px; padding: 0;
+  border-radius: 50%; border: 1px solid var(--muted); background: none; color: var(--muted);
+  font: italic 700 12px/1 Georgia, serif; cursor: pointer; vertical-align: middle; flex: none;
+}
+button.info[aria-expanded=true] { background: var(--paid); border-color: var(--paid); color: var(--on-paid) }
+/* A bigger tap area than the 20px circle, without moving the layout. */
+button.info::after { content: ''; position: absolute; inset: -12px }
+button.info { position: relative }
+/* details: payments made (#75) */
+.pays { list-style: none; margin: 10px 0 0; padding: 0 }
+.pays li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 14px }
+.pays li:last-child { border-bottom: 0 }
+.pays .pay-what { flex: 1; min-width: 0 }
+.pays .pay-what small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted) }
+.pays li.extra .pay-what { font-weight: 700 }
+.pays li.extra .pay-what small { font-weight: 400 }
+.pays b { white-space: nowrap; font-weight: 700 }
+.pays .pay-del { inline-size: 32px; block-size: 32px; flex: none }
+.pays .pay-del svg { inline-size: 18px; block-size: 18px }
+button.linkish { display: block; margin: 6px 0 0; padding: 6px 0; border: 0; background: none; color: var(--paid); font: inherit; font-size: 14px; cursor: pointer }
+.form-group { font-size: 15px; font-weight: 700; margin: 26px 0 0; padding-top: 14px; border-top: 1px solid var(--line) }
+.field small.err { color: var(--err) }
+.field.invalid input, .field.invalid select { border-color: var(--err) }
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 10px }
+/* Two-column rows: labels share one height so the inputs line up even when a label wraps. */
+.split > .field { display: flex; flex-direction: column }
+.split > .field > label { flex: 1 0 auto; display: flex; align-items: flex-end }
+.row-hint { display: block; font-size: 12.5px; margin: 4px 0 0 }
+.split3 { display: grid; grid-template-columns: 1fr 1.6fr 1.2fr; gap: 8px }
+/* One joined pill per choice: separate buttons with gaps read as unrelated actions (#58). */
+.seg { display: flex; padding: 3px; border-radius: 999px; border: 1px solid var(--line); background: var(--bg) }
+.page .seg { background: var(--surface) }
+.seg label { margin: 0; flex: 1 1 0; min-width: 0 }
+.seg input { position: absolute; opacity: 0; pointer-events: none }
+.seg span {
+  display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px 8px; border-radius: 999px;
+  color: var(--ink); font-size: 14.5px; cursor: pointer; min-height: 40px; line-height: 1.25;
+}
+.seg input:checked + span { background: var(--paid); color: var(--on-paid); font-weight: 700 }
+.seg input:focus-visible + span { outline: 2px solid var(--paid); outline-offset: -2px }
+.actions { display: flex; gap: 10px; margin-top: 22px }
+.actions .primary { flex: 1 }
+.group { border-top: 1px solid var(--line); margin-top: 18px; padding-top: 4px }
+.about { color: var(--muted); font-size: 13px; margin-top: 18px }
+
+.ticks i.o { background: var(--err) }
+.info-list { margin: 10px 0 0 }
+.info-list div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--line); font-size: 14px }
+.info-list dt { color: var(--muted) }
+.info-list dd { margin: 0; font-weight: 700 }
+.overdue { margin: 4px 0 12px; padding: 10px 12px; border: 1px solid var(--err); border-radius: 12px }
+.overdue > b, .lr-late { color: var(--err); font-size: 13.5px }
+.lr-late { display: block; font-weight: 700 }
+button.mark { flex: none; padding: 8px 12px; border: 0; border-radius: 999px; background: var(--paid); color: var(--on-paid); font: inherit; font-size: 13.5px; cursor: pointer }
+.pays button.linkish { flex: none; margin: 0 }
