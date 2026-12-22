@@ -1,5 +1,7 @@
-// PIN and fingerprint / face lock. The PIN is kept as a salted SHA-256 hash under its own storage key,
-// so it is not in backups. The fingerprint or face is checked by Android; the app only learns "yes".
+// App lock: a 4-digit code or a pattern, and fingerprint / face. Typing is hidden: the code shows dots
+// only, and the pattern leaves no trace on the screen. The secret is kept as a salted SHA-256 hash under
+// its own storage key, so it is not in backups. The fingerprint or face is checked by Android; the app
+// only learns "yes".
 
 import { loadRaw, saveRaw } from './store.js';
 import { Biometric } from './native.js';
@@ -10,12 +12,16 @@ const KEY = 'sarghest-lock';
 const AWAY_MS = 60_000;   // locks again after this long in the background
 const FREE_TRIES = 5;
 
-let cfg = null;           // { salt, hash, len, biometric, fails, until }
+let cfg = null;           // { kind: 'pin' | 'pattern', salt, hash, len, biometric, fails, until }
 let locked = false;
 let hiddenAt = 0;
 let skip = false;
 let finger = false;       // the phone can do it
 let reason = 'none';      // why not: none (no sensor), enroll (nothing registered), busy, update, unknown
+let code = null;          // Android's number for that, for the one who has to find out why
+
+export const PIN_LEN = 4;
+export const PATTERN_MIN = 4;
 
 const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('');
 async function hash(pin, salt) {
@@ -29,6 +35,8 @@ export const hasLock = () => !!cfg;
 export const isLocked = () => locked;
 export const fingerprintAvailable = () => finger;
 export const fingerprintReason = () => reason;
+export const fingerprintCode = () => code;
+export const lockKind = () => cfg?.kind || 'pin';
 export const fingerprintOn = () => !!cfg?.biometric;
 /** The next time the app comes back to the front (a file picker, the share sheet) does not lock it. */
 export const skipNext = () => { skip = true; };
@@ -48,12 +56,13 @@ export async function initLock() {
 
 /** Ask the phone again: a fingerprint or face may have been registered since the last time. */
 export async function checkBiometric() {
-  if (!Biometric) { finger = false; reason = 'none'; return; }
+  if (!Biometric) { finger = false; reason = 'none'; code = null; return; }
   try {
     const r = await Biometric.isAvailable();
     finger = !!r.available;
     reason = r.reason || (finger ? 'ok' : 'unknown');
-  } catch { finger = false; reason = 'unknown'; }
+    code = r.code ?? null;
+  } catch { finger = false; reason = 'unknown'; code = null; }
 }
 
 /** Open the phone's screen for registering a fingerprint or face. */
@@ -72,9 +81,10 @@ export async function testFingerprint() {
   } catch { return false; } finally { skip = false; }
 }
 
-export async function setPin(pin) {
+/** Store a new code (digits) or pattern (the dots touched, as digits 0-8) as the lock. */
+async function setSecret(kind, secret) {
   const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-  cfg = { salt, hash: await hash(pin, salt), len: pin.length, biometric: cfg?.biometric && finger ? true : false, fails: 0, until: 0 };
+  cfg = { kind, salt, hash: await hash(secret, salt), len: kind === 'pin' ? secret.length : 0, biometric: cfg?.biometric && finger ? true : false, fails: 0, until: 0 };
   await persist();
 }
 
@@ -96,8 +106,8 @@ export async function setFingerprint(on) {
   await persist();
 }
 
-async function check(pin) {
-  return (await hash(digits(pin), cfg.salt)) === cfg.hash;
+async function check(secret) {
+  return (await hash(lockKind() === 'pin' ? digits(secret) : secret, cfg.salt)) === cfg.hash;
 }
 
 /** Wait for a wrong-PIN penalty to pass: how many seconds are left. */
@@ -155,6 +165,85 @@ function keypad(root, { title, hint = '', len = 0, onSubmit, extra = '' }) {
   };
 }
 
+// --- pattern -----------------------------------------------------------------------
+
+/** The dot between two dots of the 3 x 3 grid that a straight line passes over, or null. */
+export function between(a, b) {
+  const dr = ((b / 3) | 0) - ((a / 3) | 0), dc = (b % 3) - (a % 3);
+  if (a === b || dr % 2 || dc % 2) return null;
+  return (((a / 3) | 0) + dr / 2) * 3 + (a % 3) + dc / 2;
+}
+
+/**
+ * A 3 x 3 pattern pad in `root`: draw with a finger. Nothing is drawn while drawing (only a row of
+ * dots counts how many were touched), so nobody can read the pattern off the screen.
+ * `onSubmit(secret)` gets the dots in order as digits 0-8. Same interface as keypad().
+ */
+function patternPad(root, { title, hint = '', onSubmit, extra = '' }) {
+  const { t } = state.I;
+  root.innerHTML = `
+    <h2 class="pad-title">${esc(title)}</h2>
+    <p class="pad-msg" role="status" aria-live="polite">${esc(hint)}</p>
+    <div class="pad-dots" aria-hidden="true">${'<i></i>'.repeat(9)}</div>
+    <div class="pattern" role="application" aria-label="${esc(t.patArea)}">${Array.from({ length: 9 }, () => '<b></b>').join('')}</div>
+    ${extra}`;
+  const grid = root.querySelector('.pattern');
+  const dots = [...root.querySelectorAll('.pad-dots i')];
+  const msg = root.querySelector('.pad-msg');
+  let seq = [];
+  let drawing = false;
+  let blocked = false;
+  const count = () => dots.forEach((d, i) => d.classList.toggle('on', i < seq.length));
+  const dotAt = e => {
+    const r = grid.getBoundingClientRect();
+    const col = Math.floor(((e.clientX - r.left) / r.width) * 3);
+    const row = Math.floor(((e.clientY - r.top) / r.height) * 3);
+    if (col < 0 || col > 2 || row < 0 || row > 2) return null;
+    // Only close to the middle of a dot counts, so a diagonal swipe does not catch the corners.
+    const cx = r.left + ((col + 0.5) * r.width) / 3, cy = r.top + ((row + 0.5) * r.height) / 3;
+    return Math.hypot(e.clientX - cx, e.clientY - cy) <= (r.width / 3) * 0.4 ? row * 3 + col : null;
+  };
+  const touch = e => {
+    const n = dotAt(e);
+    if (n == null || seq.includes(n)) return;
+    const mid = seq.length ? between(seq[seq.length - 1], n) : null;
+    if (mid != null && !seq.includes(mid)) seq.push(mid);
+    seq.push(n);
+    count();
+  };
+  grid.addEventListener('pointerdown', e => {
+    if (blocked) return;
+    e.preventDefault();
+    drawing = true;
+    seq = [];
+    msg.classList.remove('bad');
+    grid.setPointerCapture?.(e.pointerId);
+    touch(e);
+  });
+  grid.addEventListener('pointermove', e => { if (drawing) touch(e); });
+  const end = () => {
+    if (!drawing) return;
+    drawing = false;
+    const done = seq;
+    if (!done.length) return;
+    if (done.length < PATTERN_MIN) { api.reset(); api.message(t.patShort(state.I.num(PATTERN_MIN)), true); return; }
+    onSubmit(done.join(''));
+  };
+  grid.addEventListener('pointerup', end);
+  grid.addEventListener('pointercancel', end);
+  const api = {
+    message(text, bad = false) { msg.textContent = text; msg.classList.toggle('bad', bad); },
+    reset() { seq = []; count(); },
+    busy(b) { blocked = b; root.classList.toggle('busy', b); },
+  };
+  return api;
+}
+
+/** The pad that fits `kind`, for the lock screen and for choosing a new lock. */
+function padOf(kind, root, opts) {
+  return kind === 'pattern' ? patternPad(root, opts) : keypad(root, opts);
+}
+
 // --- the lock screen ---------------------------------------------------------------
 
 export function lockNow() {
@@ -185,9 +274,11 @@ function drawLock() {
   const root = $('lock');
   root.hidden = false;
   const useFinger = !!cfg.biometric && finger;
-  const pad = keypad(root, {
+  const kind = lockKind();
+  const enter = kind === 'pattern' ? t.patEnter : t.pinEnter;
+  const pad = padOf(kind, root, {
     title: t.lockTitle,
-    hint: t.pinEnter,
+    hint: enter,
     len: cfg.len,
     extra: useFinger ? `<button type="button" class="linkish pad-finger" data-finger>${esc(t.fingerBtn)}</button>` : '',
     async onSubmit(pin) {
@@ -208,7 +299,7 @@ function drawLock() {
   });
   const penalty = () => {
     const left = waitLeft();
-    if (!left) { pad.busy(false); pad.message(cfg.fails ? t.pinWrong : t.pinEnter, !!cfg.fails); return; }
+    if (!left) { pad.busy(false); pad.message(cfg.fails ? (kind === 'pattern' ? t.patWrong : t.pinWrong) : enter, !!cfg.fails); return; }
     pad.busy(true);
     pad.message(t.pinWait(state.I.num(left)), true);
     setTimeout(penalty, 1000);
@@ -218,40 +309,49 @@ function drawLock() {
   if (useFinger) setTimeout(fingerprint, 250);
 }
 
-// --- setting a PIN (from Settings) -------------------------------------------------
+// --- choosing a lock (from Settings) -----------------------------------------------
 
-/** Ask for the current PIN when one is set, then a new one twice. Resolves true when it was stored. */
-export function choosePin() {
+/**
+ * Ask for the current code or pattern when there is one, then a new one of `kind` ('pin' or
+ * 'pattern') twice. Resolves true when it was stored. A fingerprint or face is then offered.
+ */
+export function chooseLock(kind) {
   const { t } = state.I;
   return new Promise(resolve => {
-    const sheet = openSheet(t.pinSet);
+    const sheet = openSheet(kind === 'pattern' ? t.patSet : t.pinSet);
     let done = false;
     const finish = ok => { if (done) return; done = true; resolve(ok); back(); };
     let first = null;
-    const ask = (title, hint, onSubmit, len = 0) => keypad(sheet, { title, hint, len, onSubmit });
-    const stepNew = () => {
-      const pad = ask(t.pinNew, '', pin => {
-        if (pin.length < 4) { pad.reset(); pad.message(t.pinShort, true); return; }
-        first = pin;
-        stepAgain();
-      });
+    const isPin = kind === 'pin';
+    const ask = (k, title, hint, onSubmit, len = 0) => padOf(k, sheet, { title, hint, len, onSubmit });
+    const note = (text, bad = true) => {
+      const m = sheet.querySelector('.pad-msg');
+      m.textContent = text;
+      m.classList.toggle('bad', bad);
     };
-    const stepAgain = () => {
-      const pad = ask(t.pinAgain, '', async pin => {
-        if (pin !== first) { first = null; stepNew(); sheet.querySelector('.pad-msg').textContent = t.pinMismatch; sheet.querySelector('.pad-msg').classList.add('bad'); return; }
-        await setPin(pin);
-        finish(true);
-      });
-    };
+    const stepNew = () => ask(kind, isPin ? t.pinNew : t.patNew, isPin ? '' : t.patHint, secret => {
+      first = secret;
+      stepAgain();
+    }, PIN_LEN);
+    const stepAgain = () => ask(kind, isPin ? t.pinAgain : t.patAgain, '', async secret => {
+      if (secret !== first) { first = null; stepNew(); note(isPin ? t.pinMismatch : t.patMismatch); return; }
+      await setSecret(kind, secret);
+      finish(true);
+    }, PIN_LEN);
     if (cfg) {
-      const pad = ask(t.pinCurrent, '', async pin => {
-        if (await check(pin)) { stepNew(); return; }
+      const cur = lockKind();
+      const pad = ask(cur, cur === 'pattern' ? t.patCurrent : t.pinCurrent, '', async secret => {
+        if (await check(secret)) { stepNew(); return; }
         pad.reset();
-        pad.message(t.pinWrong, true);
+        pad.message(cur === 'pattern' ? t.patWrong : t.pinWrong, true);
       }, cfg.len);
     } else stepNew();
     // Closing the sheet by Back or a tap outside ends the flow too.
     const mo = new MutationObserver(() => { if (!sheet.isConnected) { mo.disconnect(); if (!done) { done = true; resolve(false); } } });
     mo.observe(document.body, { childList: true });
+  }).then(async ok => {
+    // Offer the fingerprint or face right away: one scan, and it opens the app from now on.
+    if (ok && finger && !cfg.biometric && await testFingerprint()) await setFingerprint(true);
+    return ok;
   });
 }

@@ -27,7 +27,13 @@ export async function load(defaults) {
     raw = native ? (await Preferences.get({ key: KEY })).value : localStorage.getItem(KEY);
   } catch {}
   if (raw) {
-    try { return validate(JSON.parse(raw)); } catch (e) { console.error('stored data invalid', e); }
+    try {
+      const doc = validate(JSON.parse(raw));
+      // Pictures are no longer kept (an older version could attach one): validate() left them out, so
+      // write the clean document back and they are gone from storage too.
+      if (raw.includes('"image"')) await save(doc);
+      return doc;
+    } catch (e) { console.error('stored data invalid', e); }
   }
   return { app: 'ghest', version: VERSION, prefs: { ...defaults }, commitments: [] };
 }
@@ -100,8 +106,6 @@ const isByK = (o, ok) => typeof o === 'object' && !Array.isArray(o) && Object.en
 
 const isDays = v => Array.isArray(v) && v.length <= MAX_OFFSETS && v.every(n => isInt(n, 0, 30));
 const MAX_NOTE = 1000;
-const MAX_IMAGE = 450_000; // characters of the compressed picture (image.js stays well under)
-const isImage = v => typeof v === 'string' && v.length <= MAX_IMAGE && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v);
 
 /** Settings added by SarGhest, kept only when well formed. */
 function extraPrefs(p) {
@@ -166,7 +170,6 @@ function validate(doc) {
     if (c.remind != null && !(typeof c.remind === 'object' && isDays(c.remind.days)
       && (c.remind.hour == null || isInt(c.remind.hour, 0, 23)) && (c.remind.minute == null || isInt(c.remind.minute, 0, 59)))) bad('remind');
     if (c.note != null && !(typeof c.note === 'string' && c.note.length <= MAX_NOTE)) bad('note');
-    if (c.image != null && !isImage(c.image)) bad('image');
     return {
       ...(c.askFrom ? { askFrom: c.askFrom } : {}), ...(c.marks ? { marks: { ...c.marks } } : {}),
       ...(c.category ? { category: c.category } : {}), ...(c.endless ? { endless: true } : {}),
@@ -175,7 +178,6 @@ function validate(doc) {
       ...(c.records ? { records: Object.fromEntries(Object.entries(c.records).map(([k, r]) => [k, { amount: r.amount, on: r.on, ...(r.at ? { at: r.at } : {}) }])) } : {}),
       ...(c.remind ? { remind: { days: cleanDays(c.remind.days), hour: c.remind.hour ?? 9, minute: c.remind.minute ?? 0 } } : {}),
       ...(c.note && c.note.trim() ? { note: c.note.trim() } : {}),
-      ...(c.image ? { image: c.image } : {}),
       id: c.id, name: c.name.trim(), amount: c.amount, currency: c.currency ?? null,
       frequency: c.frequency, calendar: c.calendar,
       payDay: c.frequency === 'yearly' ? { m: c.payDay.m, d: c.payDay.d } : c.payDay,

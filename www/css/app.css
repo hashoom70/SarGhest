@@ -418,7 +418,10 @@ body.locked > :not(#lock) { visibility: hidden }
 .pad-keys button { inline-size: 72px; block-size: 72px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface); font: inherit; font-size: 26px; cursor: pointer; display: grid; place-items: center; padding: 0 }
 .pad-keys button:active { background: var(--paid); color: var(--on-paid) }
 .pad-keys svg { inline-size: 26px; block-size: 26px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round }
-.busy .pad-keys { opacity: .4; pointer-events: none }
+.busy .pad-keys, .busy .pattern { opacity: .4; pointer-events: none }
+.pattern { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); inline-size: min(264px, 72vw); aspect-ratio: 1; margin: 0 auto; direction: ltr;
+  touch-action: none; user-select: none; -webkit-user-select: none; border-radius: 24px; background: var(--surface); border: 1px solid var(--line) }
+.pattern b { place-self: center; inline-size: 16px; block-size: 16px; border-radius: 50%; background: var(--muted); opacity: .6; pointer-events: none }
 .pad-finger { margin: 18px auto 0 }
 .sheet .pad-title { margin-top: 6px }
 @media (max-height: 560px) { .pad-keys { grid-template-columns: repeat(3, 56px); gap: 8px } .pad-keys button { inline-size: 56px; block-size: 56px; font-size: 22px } }
@@ -444,8 +447,4 @@ body.locked > :not(#lock) { visibility: hidden }
 .hist .dot.auto { background: var(--muted); opacity: .55 }
 button.wide { inline-size: 100%; margin-top: 12px }
 .note { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere }
-.thumb { display: block; margin: 10px 0 0; padding: 0; border: 0; background: none; text-align: start }
-.thumb img { display: block; max-inline-size: 100%; max-block-size: 160px; border-radius: 12px; border: 1px solid var(--line); object-fit: cover }
-button.thumb { cursor: zoom-in }
-.sheet img.full { display: block; inline-size: 100%; max-block-size: 70vh; object-fit: contain; border-radius: 10px }
 textarea { inline-size: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; resize: vertical }

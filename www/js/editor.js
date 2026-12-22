@@ -9,8 +9,6 @@ import { YEAR_RANGE } from './datepicker.js';
 import { state, actions, $, esc, field, text, seg, select, dateField, findC, setTitle, showErrors, remindControls, readRemind, CATEGORY_ICON } from './ui.js';
 import { detailsId } from './details.js';
 import { remindOf, defaultsOf } from './remind.js';
-import { shrink } from './image.js';
-import { skipNext } from './lock.js';
 
 const CAL_ORDER = ['jalali', 'gregorian', 'hijri'];
 const FREQ = ['once', 'daily', 'weekly', 'monthly', 'yearly']; // 'once' is stored as a one-instalment monthly
@@ -54,14 +52,14 @@ export function openEditor(id, under = false) {
       // The contract's count, not the ledger's: extra repayments shorten the latter.
       remaining: finite ? status({ ...c, extra: [] }, todayN).remaining : '',
       payDay: c.payDay,
-      remind: remindOf(c, state.doc.prefs), note: c.note || '', image: c.image || '',
+      remind: remindOf(c, state.doc.prefs), note: c.note || '',
     };
   } else {
     draft = {
       id: null, name: '', amount: '', currency: null, calendar: cal, category: 'loan',
       frequency: 'monthly', endless: false, total: '', apr: '', settleDays: 0, borrowed: '', borrowedN: null,
       mode: 'start', remaining: '', startN: todayN, payDay: p.d,
-      remind: defaultsOf(state.doc.prefs), note: '', image: '',
+      remind: defaultsOf(state.doc.prefs), note: '',
     };
   }
   const own = draft.frequency;
@@ -134,14 +132,6 @@ function renderEditor(errors = {}) {
     ${remindControls(d.remind)}
     <h3 class="form-group">${esc(t.moreTitle)}</h3>
     ${field('note', t.note, `<textarea name="note" rows="3" maxlength="1000" placeholder="${esc(t.notePh)}">${esc(d.note)}</textarea>`)}
-    <div class="field" data-field="image"><label>${esc(t.image)}</label>
-      ${d.image ? `<div class="thumb"><img src="${d.image}" alt="${esc(t.imageAlt)}"></div>` : ''}
-      <div class="actions" style="margin-top:8px">
-        <button type="button" class="secondary" data-act="img-pick">${esc(d.image ? t.imageChange : t.imageAdd)}</button>
-        ${d.image ? `<button type="button" class="danger" data-act="img-del">${esc(t.imageRemove)}</button>` : ''}
-      </div>
-      <input type="file" name="imageFile" accept="image/*" hidden>
-    </div>
     <div class="actions save-bar">
       <button type="submit" class="primary">${t.save}</button>
       ${d.id ? `<button type="button" class="danger" data-act="delete">${t.del}</button>` : `<button type="button" class="secondary" data-back>${t.cancel}</button>`}
@@ -273,7 +263,6 @@ function onSubmit(e) {
     steps: old && old.amount === d.amount ? old.steps || {} : {},
     remind: d.remind,
     ...(d.note.trim() ? { note: d.note.trim() } : {}),
-    ...(d.image ? { image: d.image } : {}),
     // "Payments left" already counts today's as made, so asking starts tomorrow.
     askFrom: old?.askFrom || isoFromDay(todayN + (mode === 'remaining' ? 1 : 0)),
   };
@@ -343,25 +332,10 @@ function onRepaySubmit(e) {
 
 export function initEditor() {
   const form = $('editForm');
-  form.addEventListener('change', async e => {
-    if (e.target.name !== 'imageFile') return onChange(e);
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    collect();
-    try {
-      draft.image = await shrink(file);
-    } catch (err) {
-      console.error(err);
-      alert(state.I.t.imageBad);
-    }
-    renderEditor();
-  });
+  form.addEventListener('change', onChange);
   form.addEventListener('submit', onSubmit);
   form.addEventListener('click', e => {
-    const act = e.target.closest('[data-act]')?.dataset.act;
-    if (act === 'img-pick') { skipNext(); form.elements.imageFile.click(); return; }
-    if (act === 'img-del') { collect(); draft.image = ''; renderEditor(); return; }
+
     if (e.target.closest('[data-act=delete]') && confirm(state.I.t.confirmDelete(draft.name))) {
       state.doc.commitments = state.doc.commitments.filter(c => c.id !== draft.id);
       actions.persist();

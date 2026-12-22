@@ -34,7 +34,7 @@ test('a commitment uses its own reminders, else the app-wide ones', () => {
   assert.deepEqual(remindOf(loan({ remind: { days: [] } }), prefs).days, []);
 });
 
-test('backups keep reminders, note, picture and the day a payment was recorded', () => {
+test('backups keep reminders, note and the day a payment was recorded; a picture from an older version is dropped', () => {
   const img = 'data:image/jpeg;base64,/9j/4AAQSkZJRg==';
   const out = parseImport(JSON.stringify(doc({
     remind: { days: [0, 1, 3, 7], hour: 7, minute: 30 }, note: '  شمارهٔ قرارداد ۱۲  ', image: img,
@@ -43,17 +43,17 @@ test('backups keep reminders, note, picture and the day a payment was recorded',
   const c = out.commitments[0];
   assert.deepEqual(c.remind, { days: [7, 3, 1, 0], hour: 7, minute: 30 });
   assert.equal(c.note, 'شمارهٔ قرارداد ۱۲');
-  assert.equal(c.image, img);
+  assert.equal('image' in c, false); // pictures are no longer kept
   assert.deepEqual(c.records[2], { amount: 100, on: '2026-03-12', at: '2026-03-14' });
   assert.deepEqual(out.prefs.remindDays, [3, 0]);
   // an old backup: one number, no reminders of its own
   assert.equal(parseImport(JSON.stringify(doc({}, { remindDays: 2 }))).prefs.remindDays, 2);
 });
 
-test('malformed reminders, notes and pictures are refused', () => {
+test('malformed reminders and notes are refused', () => {
   for (const bad of [
     { remind: { days: [1, 99] } }, { remind: { days: 'x' } }, { remind: { days: [1], hour: 24 } },
-    { note: 5 }, { note: 'x'.repeat(1001) }, { image: 'data:text/html;base64,AAAA' }, { image: 'http://x/y.jpg' },
+    { note: 5 }, { note: 'x'.repeat(1001) },
     { records: { 2: { amount: 1, on: '2026-03-12', at: 'soon' } } },
   ]) assert.throws(() => parseImport(JSON.stringify(doc(bad))), /invalid backup/, JSON.stringify(bad).slice(0, 40));
 });

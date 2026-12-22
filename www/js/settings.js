@@ -4,8 +4,9 @@ import { LANGS } from './i18n.js';
 import { exportFile, parseImport, eraseAll } from './store.js';
 import { ACCENTS } from './accent.js';
 import { isoFromDay, today } from './calendars.js';
-import { hasLock, fingerprintAvailable, fingerprintReason, fingerprintOn, setFingerprint, testFingerprint, enrollBiometric, checkBiometric, removeLock, forgetLock, choosePin, skipNext } from './lock.js';
+import { hasLock, fingerprintAvailable, fingerprintReason, fingerprintCode, fingerprintOn, setFingerprint, testFingerprint, enrollBiometric, checkBiometric, removeLock, forgetLock, chooseLock, skipNext } from './lock.js';
 import { defaultsOf } from './remind.js';
+import { importCSV } from './csvimport.js';
 import { isBrowser, iosManualInstall } from './pwa.js';
 import { push, back, isOpen } from './nav.js';
 import { state, actions, $, esc, field, seg, select, setTitle, remindControls, readRemind } from './ui.js';
@@ -31,7 +32,7 @@ function biometricRow() {
   const ok = fingerprintAvailable();
   const why = { none: t.biometricNone, enroll: t.biometricEnroll, busy: t.biometricBusy, update: t.biometricUpdate }[fingerprintReason()] || t.biometricNo;
   return `<label class="check"><input type="checkbox" name="finger"${fingerprintOn() && ok ? ' checked' : ''}${ok ? '' : ' disabled'}><span>${esc(t.biometricLabel)}</span></label>
-    ${ok ? '' : `<p class="hint">${esc(why)}</p>`}
+    ${ok ? '' : `<p class="hint">${esc(why)}${fingerprintCode() != null ? esc(t.biometricCode(state.I.num(fingerprintCode()))) : ''}</p>`}
     ${!ok && fingerprintReason() === 'enroll' ? `<div class="actions" style="margin-top:8px"><button type="button" class="secondary" data-act="enroll">${esc(t.biometricEnrollBtn)}</button></div>` : ''}`;
 }
 
@@ -64,6 +65,7 @@ export function renderSettings() {
     <h3 class="form-group">${t.securityTitle}</h3>
     <div class="actions" style="margin-top:8px">
       <button type="button" class="secondary" data-act="pin">${hasLock() ? t.pinChange : t.pinSet}</button>
+      <button type="button" class="secondary" data-act="pattern">${hasLock() ? t.patChange : t.patSet}</button>
       ${hasLock() ? `<button type="button" class="danger" data-act="unpin">${t.pinRemove}</button>` : ''}
     </div>
     ${hasLock() ? biometricRow() : ''}
@@ -75,6 +77,10 @@ export function renderSettings() {
       <button type="button" class="primary" data-act="export">${t.exportBtn}</button>
       <button type="button" class="secondary" data-act="import">${t.importBtn}</button>
     </div>
+    <div class="actions" style="margin-top:8px">
+      <button type="button" class="secondary" data-act="importCsv">${t.csvImportBtn}</button>
+    </div>
+    <p class="hint">${t.csvImportHint}</p>
     ${iosManualInstall ? `<h3 class="form-group">${t.installTitle}</h3><p class="hint">${t.installIos}</p>` : ''}
 
     <h3 class="form-group">${t.contactTitle}</h3>
@@ -143,6 +149,7 @@ export function initSettings(onImported, resetAll) {
     const { t } = state.I;
     if (act === 'enroll') await enrollBiometric();
     if (act === 'import') { skipNext(); $('importFile').click(); }
+    if (act === 'importCsv') { skipNext(); $('csvFile').click(); }
     if (act === 'export') {
       try {
         skipNext();
@@ -151,7 +158,7 @@ export function initSettings(onImported, resetAll) {
         if (!/cancel/i.test(String(err?.message ?? err))) alert(t.exportFailed);
       }
     }
-    if (act === 'pin') { await choosePin(); actions.queueSync(); renderSettings(); }
+    if (act === 'pin' || act === 'pattern') { await chooseLock(act); actions.queueSync(); renderSettings(); }
     if (act === 'unpin') {
       // Only someone who can unlock the app can take the lock off: it is open, so they did.
       await removeLock();
@@ -169,6 +176,42 @@ export function initSettings(onImported, resetAll) {
       alert(state.I.t.erased);
     }
   });
+
+  $('csvFile').onchange = async e => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    const { t, num } = state.I;
+    let result;
+    try {
+      // UTF-8 first; older Excel saves Persian CSV as Windows-1256, so try that when UTF-8 breaks.
+      const buf = await file.arrayBuffer();
+      let text = new TextDecoder('utf-8').decode(buf);
+      if (text.includes('\uFFFD')) text = new TextDecoder('windows-1256').decode(buf);
+      result = importCSV(text, {
+        makeId: () => (crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}-${Math.random().toString(36).slice(2)}`),
+        todayISO: isoFromDay(today()),
+        prefs: state.doc.prefs,
+      });
+    } catch (err) {
+      console.error(err);
+      alert(t.csvBad);
+      return;
+    }
+    if (!result.commitments.length) { alert(t.csvBad); return; }
+    const lines = [t.csvConfirm(num(result.commitments.length), num(result.rows - result.skipped.length))];
+    if (result.skipped.length) {
+      const list = result.skipped.slice(0, 3).map(s => `${s.line ? `${t.csvLine(num(s.line))}: ` : ''}${t.csvWhy[s.why]}`).join('، ');
+      lines.push(t.csvSkipped(num(result.skipped.length), list));
+    }
+    if (result.split) lines.push(t.csvSplit(num(result.split)));
+    if (!confirm(lines.join('\n\n'))) return;
+    state.doc.commitments.push(...result.commitments);
+    actions.persist();
+    actions.render();
+    actions.queueSync();
+    alert(t.csvDone(num(result.commitments.length)));
+  };
 
   $('importFile').onchange = async e => {
     const file = e.target.files?.[0];

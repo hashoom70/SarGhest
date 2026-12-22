@@ -25,13 +25,14 @@ public class BiometricPlugin extends Plugin {
 
     private static final int ALLOWED = BiometricManager.Authenticators.BIOMETRIC_WEAK;
 
-    /** {available, reason}: reason is ok, enroll (nothing registered yet), none, busy, update or unknown. */
+    /** {available, reason, code}: reason is ok, enroll (nothing registered yet), none, busy, update or unknown; code is Android's own number. */
     @PluginMethod
     public void isAvailable(PluginCall call) {
         int status = BiometricManager.from(getContext()).canAuthenticate(ALLOWED);
         JSObject result = new JSObject();
         result.put("available", status == BiometricManager.BIOMETRIC_SUCCESS);
         result.put("reason", reason(status));
+        result.put("code", status);
         call.resolve(result);
     }
 

@@ -12,23 +12,25 @@
 - **یادآور ماندگار** با «پرداخت شد»، «پرداخت نشد» و «تعویق» (۱ روز، ۷ روز، ۲ هفته، ۳ هفته).
 - **یادآوری جدا برای هر قسط**: هنگام ثبت یا ویرایش هر مورد چند زمان را با هم انتخاب کن (روز سررسید، ۱، ۲، ۳، ۵، ۷ یا ۱۴ روز قبل) و ساعتش را بگذار؛ در هر زمان یک یادآور تازه می‌آید. تنظیمات برنامه فقط پیش‌فرضِ موردهای تازه است.
 - **تاریخچهٔ پرداخت** برای هر مورد: تاریخ پرداخت، تاریخ ثبت، مبلغ و حذف؛ و فهرست آخرین پرداخت‌ها در گزارش.
-- **یادداشت و تصویر پیوست** (اختیاری) برای هر مورد؛ تصویر روی خود گوشی کوچک می‌شود و در پشتیبان هم می‌آید.
+- **یادداشت** (اختیاری) برای هر مورد. فایل و عکس پیوست ندارد و برنامه هیچ دسترسی به حافظه، دوربین، میکروفون، مکان یا مخاطبین نمی‌خواهد.
 - **ویجت صفحهٔ اصلی** گوشی: تعداد پرداخت‌های معوق و سررسیدهای بعدی.
 - **صفحهٔ اول**: پرداخت‌های این ماه (پرداخت‌شده و نشده)، بخش جدا برای معوق ماه‌های قبل، جست‌وجو و فیلتر دسته.
 - **نمودار و گزارش**: خلاصهٔ این ماه، پیش‌بینی ماه آینده، روند پرداخت ماهانه، جمع هر دسته و پیشرفت هر وام، برای همه یا هر دسته و هر مورد جدا؛ خروجی **CSV** و **PDF**.
 - **مشخصات وام**: تعداد اقساط، قسط اول و آخر، کل بازپرداخت، مبلغ هر قسط، پرداخت‌شده و مانده.
-- **قفل PIN و اثر انگشت یا چهره** (با کتابخانهٔ AndroidX Biometric؛ اندروید ۶ به بالا، هر چه گوشی پشتیبانی کند). روشن کردن آن یک بار تأیید می‌خواهد و اگر چیزی ثبت نشده باشد دکمهٔ رفتن به تنظیمات گوشی هست.
+- **قفل با کد ۴ رقمی یا الگو** که هنگام وارد کردن پنهان است: از کد فقط نقطه‌ها پر می‌شوند و از الگو هیچ مسیری کشیده یا نشان داده نمی‌شود. پنج بار اشتباه، وقفهٔ ۳۰ ثانیه‌ای و بعد بیشتر می‌شود.
+- **اثر انگشت یا چهره** (با کتابخانهٔ AndroidX Biometric؛ اندروید ۶ به بالا، هر چه گوشی پشتیبانی کند): بعد از گذاشتن قفل، خودکار پیشنهاد می‌شود. اگر گوشی اثر انگشت یا چهره‌ای ثبت نکرده باشد، دلیلش با کد وضعیت اندروید در تنظیمات نوشته می‌شود و دکمهٔ رفتن به تنظیمات گوشی هست.
 - **تم** روشن، تیره، مشکی یا مثل سیستم، با چند رنگ آماده و رنگ دلخواه.
-- پشتیبان‌گیری و بازیابی، پاک کردن همهٔ اطلاعات، و بخش ارتباط با ما (mrkave24@gmail.com).
+- پشتیبان‌گیری و بازیابی، **ورود از فایل CSV** (ستون‌های نام، تاریخ سررسید و مبلغ لازم‌اند؛ دسته، وضعیت، تاریخ و مبلغ پرداخت و واحد پول اختیاری‌اند؛ تاریخ شمسی یا میلادی؛ فایلِ خروجی CSV خود برنامه هم پذیرفته می‌شود)، پاک کردن همهٔ اطلاعات، و بخش ارتباط با ما (mrkave24@gmail.com). ورود CSV فقط اضافه می‌کند و چیزی را جایگزین نمی‌کند؛ ردیف‌هایی که الگوی منظم ندارند به‌صورت پرداخت یک‌باره ثبت می‌شوند.
 
 ## Credits and licence
 
 Based on [Ghest](https://github.com/margani/ghest) by margani (version 1.0.10), licensed
 GPL-3.0-only; this project keeps that licence. Changes since: instalment reminders and
 tracking, categories, one-off and open-ended payments, variable amounts with actual amount and
-date, per-item reminders (several times before the due date), payment history, notes and a
-picture per item, a Solar Hijri date picker, reports and charts, CSV and PDF export, a home
-screen widget, PIN and fingerprint/face lock, themes, new name and icon, build workflow.
+date, per-item reminders (several times before the due date), payment history, notes, a
+Solar Hijri date picker, reports and charts, CSV and PDF export, CSV import, a home screen
+widget, a hidden 4-digit code or pattern lock with fingerprint/face, themes, new name and
+icon, build workflow.
 
 Bundled: Vazirmatn font (SIL OFL 1.1), jalaali-js (MIT).
 
@@ -36,8 +38,14 @@ Bundled: Vazirmatn font (SIL OFL 1.1), jalaali-js (MIT).
 
 - Updating from 1.0.0: the app switches to Persian and Solar Hijri once. A commitment that was
   Gregorian keeps its first payment date and takes its pay day from that date in Solar Hijri.
-- The PIN is kept hashed, apart from the backup file; the backup does not contain it. If it is
-  forgotten, erasing the app's data is the only way back in.
+- The code or pattern is kept as a salted hash, apart from the backup file; the backup does not
+  contain it. If it is forgotten, erasing the app's data is the only way back in. A longer PIN
+  from 1.2.0 keeps working until you pick a new lock.
+- Picture attachments were removed in 1.3.0. Pictures saved by an older version are deleted from
+  the app's data the first time 1.3.0 starts (a backup file made earlier may still hold them).
+- The manifest removes the storage, media, camera, microphone, location and contacts permissions,
+  and `scripts/check-apk.sh` fails the build if any of them (or INTERNET) is in the final APK.
+  Backup, restore and CSV import use Android's system file picker, which needs no permission.
 - The fingerprint is checked by Android and only answers yes or no to the app.
 - Exact reminder times use the alarm permission Android grants to the app; without it a reminder
   can come a few minutes late.
