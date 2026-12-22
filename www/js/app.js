@@ -6,6 +6,7 @@ import { migrate } from './migrate.js';
 import { instalments, reminderItems, pay, markUnpaid } from './tracking.js';
 import { allRows } from './report.js';
 import { accentCss } from './accent.js';
+import { remindOf, defaultsOf } from './remind.js';
 import { Reminder } from './reminders.js';
 import { Capacitor, registerPlugin, SystemBars } from './vendor/capacitor-core.js';
 import { initNav, push, isOpen, depth } from './nav.js';
@@ -17,6 +18,7 @@ import { renderHome, initHome, fitTotals, currencyOrder } from './home.js';
 import { openDetails, renderDetails, initDetails } from './details.js';
 import { openEditor, initEditor } from './editor.js';
 import { openReports, renderReports, initReports } from './reports.js';
+import { renderHistory, initHistory } from './history.js';
 import { openSettings, renderSettings, initSettings, setBuild } from './settings.js';
 
 const THEME_BG = { light: '#EDF0F3', dark: '#121821', black: '#000000' }; // --bg in app.css, for the toolbar
@@ -41,6 +43,7 @@ async function init() {
   initDateFields();
   initHome(openDetails, render);
   initDetails();
+  initHistory();
   initEditor();
   initReports();
   initSettings(adoptImport, resetAll);
@@ -212,17 +215,28 @@ async function syncReminders() {
   const { doc, I } = state;
   const { t, money, date } = I;
   const p = doc.prefs;
-  const items = doc.commitments.flatMap(c => reminderItems(c, today()).map(e => ({
-    key: `${c.id}|${e.k}`,
-    title: c.name,
-    text: t.reminderText(money(e.amount, curOf(c), true), date(e.day, c.calendar)),
-    date: isoFromDay(e.day),
-    quiet: e.quiet,
-  })));
+  const items = doc.commitments.flatMap(c => {
+    const r = remindOf(c, p);
+    return reminderItems(c, today()).map(e => {
+      const amount = money(e.amount, curOf(c), true), due = date(e.day, c.calendar);
+      return {
+        key: `${c.id}|${e.k}`,
+        title: c.name,
+        text: t.reminderText(amount, due),
+        // One text per reminder day: "3 days to go", "due today", or "overdue".
+        texts: Object.fromEntries([...r.days.map(n => [String(n), t.reminderIn(n, I.num(n), amount, due)]), ['over', t.reminderOver(amount, due)]]),
+        date: isoFromDay(e.day),
+        offsets: r.days,
+        hour: r.hour,
+        minute: r.minute,
+        quiet: e.quiet,
+      };
+    });
+  });
   await Reminder.sync({
     items,
     labels: t.notif,
-    config: { days: p.remindDays ?? 0, hour: p.remindHour ?? 9, minute: p.remindMinute ?? 0 },
+    config: { days: defaultsOf(p).days[0] ?? 0, hour: defaultsOf(p).hour, minute: defaultsOf(p).minute },
     widget: widgetData(),
   });
 }
@@ -244,7 +258,7 @@ async function pullAnswers() {
       const a = answers[key];
       const v = typeof a === 'string' ? a : a.v;
       const on = typeof a === 'string' || !a.on ? isoFromDay(now) : a.on;
-      if (v === 'paid') pay(c, k, e.amount, on > isoFromDay(now) ? isoFromDay(now) : on);
+      if (v === 'paid') pay(c, k, e.amount, on > isoFromDay(now) ? isoFromDay(now) : on, isoFromDay(now));
       else markUnpaid(c, k);
     }
     await save(state.doc); // stored before the phone forgets the answer
@@ -277,6 +291,7 @@ function render() {
   renderHome();
   fitTotals();
   if (isOpen($('details'))) renderDetails(); // after an edit, or the date rolled over while it was open
+  if (isOpen($('history'))) renderHistory();
   if (isOpen($('reports'))) renderReports();
   renderLump();
 }

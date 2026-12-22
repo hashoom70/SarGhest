@@ -2,7 +2,8 @@
 
 import { CALENDARS, isoFromDay } from './calendars.js';
 import { tracked, categoryOf, CATEGORIES } from './tracking.js';
-import { allRows, monthly, byCategory, exportRows, toCSV, total, valueOf } from './report.js';
+import { allRows, monthly, byCategory, exportRows, toCSV, total, valueOf, monthSummary, recordedLog } from './report.js';
+import { paymentRow } from './history.js';
 import { shareText } from './store.js';
 import { Printer } from './native.js';
 import { skipNext } from './lock.js';
@@ -10,11 +11,12 @@ import { push } from './nav.js';
 import { state, $, esc, curOf, setTitle, select, CATEGORY_ICON } from './ui.js';
 import { currencyOrder } from './home.js';
 
-const rep = { cat: 'all', id: 'all', cur: null, table: false, sel: null };
+const rep = { cat: 'all', id: 'all', cur: null, table: false, sel: null, recent: 10 };
 const BEFORE = 6, AFTER = 5;
 
 export function openReports() {
   rep.sel = BEFORE;
+  rep.recent = 10;
   renderReports();
   push($('reports'));
 }
@@ -63,7 +65,22 @@ export function renderReports() {
   const cats = rep.cat === 'all' ? byCategory(rows, todayN, cal, BEFORE, AFTER) : [];
   const finite = items.filter(c => !c.endless && !c.once);
 
+  const now = monthSummary(rows, todayN, cal, 0);
+  const nextM = monthSummary(rows, todayN, cal, 1);
+  const monthName = m => I.monthYear(CALENDARS[cal].fromParts(m.y, m.m, 1), cal);
+  const log = recordedLog(items, todayN);
+
   $('reportsBody').innerHTML = `${filters}
+    <div class="hero">
+      <div><span>${esc(t.thisMonth)} • ${esc(monthName(now))}</span><b><bdi>${money(now.sum)}</bdi></b></div>
+    </div>
+    <h3 class="form-group">${t.monthSummary}</h3>
+    <div class="tiles">
+      <div><span>${t.monthPaidTile}</span><b><bdi>${money(now.paid)}</bdi></b><small>${esc(monthName(now))}</small></div>
+      <div class="${now.nUnpaid ? 'bad' : ''}"><span>${t.monthUnpaidTile}</span><b><bdi>${money(now.unpaid)}</bdi></b><small>${esc(t.upcomingN(num(now.nUnpaid)))}</small></div>
+    </div>
+    <div class="tile wide-tile"><span>${t.nextMonthTitle}</span><b><bdi>${money(nextM.sum)}</bdi></b><small>${esc(monthName(nextM))}${nextM.nUnpaid ? ` · ${esc(t.upcomingN(num(nextM.nUnpaid)))}` : ''}</small></div>
+    <h3 class="form-group">${t.statsTitle}</h3>
     <div class="stats">
       <div><b>${money(total(paid) + extra)}</b><span>${t.statPaid}</span></div>
       <div class="${open.length ? 'bad' : ''}"><b>${money(total(open))}</b><span>${t.statOverdue}${open.length ? ` · ${num(open.length)}` : ''}</span></div>
@@ -81,6 +98,9 @@ export function renderReports() {
     ${rep.table ? monthTable(mon) : `${chart(mon, cal)}<p class="readout" id="readout" aria-live="polite">${readout(mon[rep.sel], cal)}</p>`}
     ${cats.length > 1 ? `<h3 class="form-group">${t.catTitle}</h3>${categoryBars(cats, money)}` : ''}
     ${finite.length ? `<h3 class="form-group">${t.progressTitle}</h3>${progressList(finite)}` : ''}
+    ${log.length ? `<h3 class="form-group">${t.recentTitle}</h3>
+      <ul class="pays">${log.slice(0, rep.recent).map(p => paymentRow(p, { name: true })).join('')}</ul>
+      ${log.length > rep.recent ? `<button type="button" class="linkish" data-more>${esc(t.historyMore(num(log.length - rep.recent)))}</button>` : ''}` : ''}
     <h3 class="form-group">${t.csvBtn} / ${t.pdfBtn}</h3>
     <div class="actions"><button type="button" class="secondary" data-csv>${t.csvBtn}</button><button type="button" class="secondary" data-pdf>${t.pdfBtn}</button></div>
     <p class="hint" style="margin-top:8px">${t.exportNote}</p>`;
@@ -235,6 +255,7 @@ export function initReports() {
   const body = $('reportsBody');
   body.addEventListener('click', async e => {
     const { t } = state.I;
+    if (e.target.closest('[data-more]')) { rep.recent += 20; renderReports(); return; }
     const cat = e.target.closest('[data-rcat]');
     if (cat) { rep.cat = cat.dataset.rcat; rep.id = 'all'; renderReports(); return; }
     const hit = e.target.closest('.hit');

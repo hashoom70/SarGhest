@@ -4,9 +4,11 @@ import { status, payoff } from './schedule.js';
 import { dayFromISO } from './calendars.js';
 import { tracked, categoryOf } from './tracking.js';
 import { push } from './nav.js';
-import { state, actions, $, esc, curOf, findC, setTitle, CATEGORY_ICON } from './ui.js';
+import { state, actions, $, esc, curOf, findC, setTitle, openSheet, CATEGORY_ICON } from './ui.js';
 import { openPayment } from './paysheet.js';
 import { view } from './home.js';
+import { openHistory } from './history.js';
+import { paymentLog } from './report.js';
 
 let detailId = null;
 let showAll = false; // until another commitment is opened
@@ -40,6 +42,7 @@ export function renderDetails() {
     .filter(Boolean).join(' · ');
   const rate = c.apr ? t.apr(num(c.apr, 2)) + (hot ? t.hottest : '') : category === 'loan' && finite ? t.noInterest : '';
 
+  const recordedCount = paymentLog(c, state.todayN).filter(p => p.recorded).length;
   const firstFuture = s.all.find(e => e.state === 'future')?.k;
   const progress = !finite ? '' : `<div role="img" aria-label="${esc(t.progressLabel(num(s.paid), num(s.total)))}">${
     s.total <= 120
@@ -76,6 +79,9 @@ export function renderDetails() {
   $('detailsBody').innerHTML = `
     <p class="rate">${esc(badges)}${rate ? ` <span class="${hot ? 'hot' : ''}">— ${rate}</span>` : ''}</p>
     ${progress}
+    ${c.note ? `<p class="note">${esc(c.note)}</p>` : ''}
+    ${c.image ? `<button type="button" class="thumb" data-act="image" aria-label="${esc(t.imageAlt)}"><img src="${c.image}" alt=""></button>` : ''}
+    <button type="button" class="secondary wide" data-act="history">${esc(t.historyBtn(recordedCount ? num(recordedCount) : ''))}</button>
     ${renderOpen(c, cur, s)}
     ${nums}
     ${info.length ? `<h3 class="form-group">${category === 'loan' && finite ? t.infoTitle : t.infoGeneral}</h3>
@@ -137,6 +143,12 @@ export function initDetails() {
     if (!act) return;
     const k = +act.dataset.k;
     if (act.dataset.act === 'all') { showAll = true; renderDetails(); }
+    if (act.dataset.act === 'history') openHistory(detailId);
+    if (act.dataset.act === 'image') {
+      const c = findC(detailId);
+      const sheet = openSheet(state.I.t.imageAlt);
+      sheet.innerHTML = `<img class="full" src="${c.image}" alt="${esc(state.I.t.imageAlt)}">`;
+    }
     if (act.dataset.act === 'pay') openPayment(detailId, k, { paying: true });
     if (act.dataset.act === 'row') openPayment(detailId, k);
     if (act.dataset.act === 'del-extra') {

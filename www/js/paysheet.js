@@ -2,7 +2,7 @@
 
 import { instalments, pay, unpay, setAmount, categoryOf } from './tracking.js';
 import { parseNumber } from './i18n.js';
-import { dayFromISO } from './calendars.js';
+import { dayFromISO, isoFromDay } from './calendars.js';
 import { back, backThen } from './nav.js';
 import { state, actions, esc, field, text, seg, dateField, findC, openSheet, showErrors, CATEGORY_ICON } from './ui.js';
 
@@ -69,7 +69,7 @@ export function openPayment(id, k, { paying = false, details = false } = {}) {
     if (!target) { back(); return; }
     const onwards = !!f.onwards?.checked;
     if (due !== e.amount || onwards) setAmount(target, k, due, onwards);
-    if (now) pay(target, k, amount, f.on.value);
+    if (now) pay(target, k, amount, f.on.value, isoFromDay(state.todayN));
     else if (e.state === 'paid') unpay(target, k, e.day, state.todayN);
     actions.persist();
     actions.render();

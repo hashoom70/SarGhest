@@ -2,6 +2,7 @@
 
 import { isoFromDay } from './calendars.js';
 import { push } from './nav.js';
+import { OFFSETS } from './remind.js';
 
 export const state = { doc: null, I: null, todayN: 0 };
 export const actions = {}; // persist, render, applyPrefs… filled in by app.js
@@ -71,4 +72,25 @@ export function openSheet(label) {
   const body = el.querySelector('.sheet');
   push(el, body, () => el.remove());
   return body;
+}
+
+/** Which days before the due date to remind on (any number of them), and the time of day. */
+export function remindControls({ days, hour, minute }) {
+  const { t, num, two } = state.I;
+  const chips = OFFSETS.map(n =>
+    `<label class="chip"><input type="checkbox" name="rd" value="${n}"${days.includes(n) ? ' checked' : ''}><span>${esc(t.daysBefore(n, num(n)))}</span></label>`).join('');
+  return `<div class="field" data-field="remindDays"><label>${esc(t.remindDays)}</label>
+      <div class="chips" role="group" aria-label="${esc(t.remindDays)}">${chips}</div>
+      <small class="hint" style="display:block;margin-top:6px">${esc(days.length ? t.remindPick : t.remindNone)}</small></div>
+    <div class="field" data-field="remindTime"><label>${esc(t.remindTime)}</label>
+      <div class="split">
+        ${select('remindHour', Array.from({ length: 24 }, (_, h) => [h, `${t.hour} ${two(h)}`]), hour)}
+        ${select('remindMinute', Array.from({ length: 12 }, (_, i) => [i * 5, `${t.minute} ${two(i * 5)}`]), minute)}
+      </div></div>`;
+}
+
+/** What remindControls shows, read back from the form around it. */
+export function readRemind(form) {
+  const days = [...form.querySelectorAll('input[name=rd]:checked')].map(i => +i.value).sort((a, b) => b - a);
+  return { days, hour: +form.querySelector('[name=remindHour]').value, minute: +form.querySelector('[name=remindMinute]').value };
 }

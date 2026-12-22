@@ -3,7 +3,7 @@
 //
 // Per commitment, keyed by instalment index k:
 //   marks[k]   'paid' | 'unpaid'        the user's own answer
-//   records[k] {amount, on}             what was actually paid, and on which ISO date
+//   records[k] {amount, on, at}         what was actually paid, on which ISO date, and the day it was recorded
 //   amounts[k] number                   this one instalment is due for a different amount
 //   steps[k]   number                   from this instalment on, the amount is different
 // Without an answer, an instalment dated before `askFrom` counts as paid; from `askFrom` on it
@@ -106,10 +106,11 @@ const without = (obj, k) => {
   return next;
 };
 
-/** It was paid: how much, and on which ISO date. */
-export function pay(c, k, amount, on) {
+/** It was paid: how much, on which ISO date, and (`at`) the ISO day it is being recorded. */
+export function pay(c, k, amount, on, at) {
   c.marks = { ...c.marks, [k]: 'paid' };
-  c.records = { ...c.records, [k]: { amount, on } };
+  const when = c.records?.[k]?.at ?? at; // changing a record later keeps the day it was first made
+  c.records = { ...c.records, [k]: { amount, on, ...(when ? { at: when } : {}) } };
 }
 
 /** It was not paid after all, or the notification's "not paid". */

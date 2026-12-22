@@ -4,15 +4,15 @@ import { LANGS } from './i18n.js';
 import { exportFile, parseImport, eraseAll } from './store.js';
 import { ACCENTS } from './accent.js';
 import { isoFromDay, today } from './calendars.js';
-import { hasLock, fingerprintAvailable, fingerprintOn, setFingerprint, removeLock, forgetLock, choosePin, skipNext } from './lock.js';
+import { hasLock, fingerprintAvailable, fingerprintReason, fingerprintOn, setFingerprint, testFingerprint, enrollBiometric, checkBiometric, removeLock, forgetLock, choosePin, skipNext } from './lock.js';
+import { defaultsOf } from './remind.js';
 import { isBrowser, iosManualInstall } from './pwa.js';
-import { push, back } from './nav.js';
-import { state, actions, $, esc, field, seg, select, setTitle } from './ui.js';
+import { push, back, isOpen } from './nav.js';
+import { state, actions, $, esc, field, seg, select, setTitle, remindControls, readRemind } from './ui.js';
 import { currencyOptions } from './editor.js';
 
 export const CONTACT = 'mrkave24@gmail.com';
 const CAL_ORDER = ['jalali', 'gregorian', 'hijri'];
-const DAYS_BEFORE = [0, 1, 2, 3, 5, 7, 10];
 let build = null; // version.json
 
 export const setBuild = b => { build = b; };
@@ -24,6 +24,16 @@ const versionHtml = () => {
   const detail = [build.version, env, env && build.build.slice(0, 8)].filter(Boolean).join(' · ');
   return `${esc(state.I.t.version)} <bdi dir="ltr">${esc(detail)}</bdi>`;
 };
+
+/** The fingerprint / face switch, or what stops it: no sensor, nothing registered yet… */
+function biometricRow() {
+  const { t } = state.I;
+  const ok = fingerprintAvailable();
+  const why = { none: t.biometricNone, enroll: t.biometricEnroll, busy: t.biometricBusy, update: t.biometricUpdate }[fingerprintReason()] || t.biometricNo;
+  return `<label class="check"><input type="checkbox" name="finger"${fingerprintOn() && ok ? ' checked' : ''}${ok ? '' : ' disabled'}><span>${esc(t.biometricLabel)}</span></label>
+    ${ok ? '' : `<p class="hint">${esc(why)}</p>`}
+    ${!ok && fingerprintReason() === 'enroll' ? `<div class="actions" style="margin-top:8px"><button type="button" class="secondary" data-act="enroll">${esc(t.biometricEnrollBtn)}</button></div>` : ''}`;
+}
 
 export function renderSettings() {
   const { doc, I } = state;
@@ -47,22 +57,16 @@ export function renderSettings() {
     </div>
 
     <h3 class="form-group">${t.remindersTitle}</h3>
-    ${field('remindDays', t.remindDays, select('remindDays', DAYS_BEFORE.map(n => [n, t.daysBefore(n, num(n))]), p.remindDays ?? 0))}
-    <div class="field" data-field="remindTime"><label>${esc(t.remindTime)}</label>
-      <div class="split">
-        ${select('remindHour', Array.from({ length: 24 }, (_, h) => [h, `${t.hour} ${two(h)}`]), p.remindHour ?? 9)}
-        ${select('remindMinute', Array.from({ length: 12 }, (_, i) => [i * 5, `${t.minute} ${two(i * 5)}`]), p.remindMinute ?? 0)}
-      </div>
-      <small class="hint" style="display:block">${t.remindHint}</small>
-    </div>
+    <p class="hint">${t.remindDefaultHint}</p>
+    ${remindControls(defaultsOf(p))}
+    <p class="hint">${t.remindHint}</p>
 
     <h3 class="form-group">${t.securityTitle}</h3>
     <div class="actions" style="margin-top:8px">
       <button type="button" class="secondary" data-act="pin">${hasLock() ? t.pinChange : t.pinSet}</button>
       ${hasLock() ? `<button type="button" class="danger" data-act="unpin">${t.pinRemove}</button>` : ''}
     </div>
-    ${hasLock() ? `<label class="check"><input type="checkbox" name="finger"${fingerprintOn() ? ' checked' : ''}${fingerprintAvailable() ? '' : ' disabled'}><span>${esc(t.biometricLabel)}</span></label>
-      ${fingerprintAvailable() ? '' : `<p class="hint">${t.biometricNo}</p>`}` : ''}
+    ${hasLock() ? biometricRow() : ''}
     <p class="hint" style="margin-top:8px">${t.pinHint}</p>
 
     <h3 class="form-group">${t.backup}</h3>
@@ -96,6 +100,13 @@ export function openSettings() {
 
 export function initSettings(onImported, resetAll) {
   const body = $('settingsBody');
+  // Back from the phone's own fingerprint/face screen: it may have a new one now.
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden || !hasLock()) return;
+    const before = fingerprintAvailable();
+    await checkBiometric();
+    if (before !== fingerprintAvailable() && isOpen($('settings'))) renderSettings();
+  });
   body.addEventListener('change', e => {
     const { name, value } = e.target;
     const p = state.doc.prefs;
@@ -104,10 +115,13 @@ export function initSettings(onImported, resetAll) {
     else if (name === 'currency') p.currency = value;
     else if (name === 'theme') p.theme = value;
     else if (name === 'accent' || name === 'accentCustom') p.accent = value.toUpperCase();
-    else if (name === 'remindDays') p.remindDays = +value;
-    else if (name === 'remindHour') p.remindHour = +value;
-    else if (name === 'remindMinute') p.remindMinute = +value;
-    else if (name === 'finger') { setFingerprint(e.target.checked); return; }
+    else if (name === 'rd' || name === 'remindHour' || name === 'remindMinute') {
+      const r = readRemind(body);
+      p.remindDays = r.days;
+      p.remindHour = r.hour;
+      p.remindMinute = r.minute;
+    }
+    else if (name === 'finger') { toggleFingerprint(e.target); return; }
     else return;
     actions.persist();
     actions.applyPrefs();
@@ -115,9 +129,19 @@ export function initSettings(onImported, resetAll) {
     renderSettings();
   });
 
+  /** Turning it on needs one good scan, so a sensor that does not work never locks anyone out of it. */
+  const toggleFingerprint = async box => {
+    if (!box.checked) { await setFingerprint(false); return; }
+    if (await testFingerprint()) { await setFingerprint(true); return; }
+    box.checked = false;
+    await setFingerprint(false);
+    alert(state.I.t.biometricFail);
+  };
+
   body.addEventListener('click', async e => {
     const act = e.target.closest('[data-act]')?.dataset.act;
     const { t } = state.I;
+    if (act === 'enroll') await enrollBiometric();
     if (act === 'import') { skipNext(); $('importFile').click(); }
     if (act === 'export') {
       try {

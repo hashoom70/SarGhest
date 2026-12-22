@@ -1,5 +1,5 @@
-// PIN and fingerprint lock. The PIN is kept as a salted SHA-256 hash under its own storage key,
-// so it is not in backups. The fingerprint is checked by Android; the app only learns "yes".
+// PIN and fingerprint / face lock. The PIN is kept as a salted SHA-256 hash under its own storage key,
+// so it is not in backups. The fingerprint or face is checked by Android; the app only learns "yes".
 
 import { loadRaw, saveRaw } from './store.js';
 import { Biometric } from './native.js';
@@ -15,6 +15,7 @@ let locked = false;
 let hiddenAt = 0;
 let skip = false;
 let finger = false;       // the phone can do it
+let reason = 'none';      // why not: none (no sensor), enroll (nothing registered), busy, update, unknown
 
 const hex = bytes => [...new Uint8Array(bytes)].map(b => b.toString(16).padStart(2, '0')).join('');
 async function hash(pin, salt) {
@@ -27,6 +28,7 @@ const digits = s => String(s).replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x06f0)
 export const hasLock = () => !!cfg;
 export const isLocked = () => locked;
 export const fingerprintAvailable = () => finger;
+export const fingerprintReason = () => reason;
 export const fingerprintOn = () => !!cfg?.biometric;
 /** The next time the app comes back to the front (a file picker, the share sheet) does not lock it. */
 export const skipNext = () => { skip = true; };
@@ -34,7 +36,7 @@ export const skipNext = () => { skip = true; };
 export async function initLock() {
   try { cfg = JSON.parse((await loadRaw(KEY)) || 'null'); } catch { cfg = null; }
   if (cfg && !(cfg.salt && cfg.hash)) cfg = null;
-  try { finger = !!(Biometric && (await Biometric.isAvailable()).available); } catch { finger = false; }
+  await checkBiometric();
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) { hiddenAt = Date.now(); return; }
     if (!cfg || locked) return;
@@ -42,6 +44,32 @@ export async function initLock() {
     if (Date.now() - hiddenAt > AWAY_MS) lockNow();
   });
   if (cfg) lockNow();
+}
+
+/** Ask the phone again: a fingerprint or face may have been registered since the last time. */
+export async function checkBiometric() {
+  if (!Biometric) { finger = false; reason = 'none'; return; }
+  try {
+    const r = await Biometric.isAvailable();
+    finger = !!r.available;
+    reason = r.reason || (finger ? 'ok' : 'unknown');
+  } catch { finger = false; reason = 'unknown'; }
+}
+
+/** Open the phone's screen for registering a fingerprint or face. */
+export async function enrollBiometric() {
+  skip = true;
+  try { await Biometric?.enroll(); } catch { skip = false; }
+}
+
+/** Try the sensor once, to be sure it works before it becomes a way in. */
+export async function testFingerprint() {
+  const { t } = state.I;
+  skip = true;
+  try {
+    await Biometric.authenticate({ title: t.fingerPrompt, cancel: t.fingerCancel });
+    return true;
+  } catch { return false; } finally { skip = false; }
 }
 
 export async function setPin(pin) {

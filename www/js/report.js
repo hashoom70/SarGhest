@@ -1,6 +1,6 @@
 // Numbers behind the home page, the report page and the CSV/PDF files. Pure functions.
 
-import { CALENDARS } from './calendars.js';
+import { CALENDARS, dayFromISO } from './calendars.js';
 import { instalments, categoryOf } from './tracking.js';
 
 /** {y, m} of the calendar month `offset` months after the one holding day `n`. */
@@ -78,4 +78,37 @@ export function toCSV(header, lines) {
     return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
   return '\uFEFF' + [header, ...lines].map(l => l.map(cell).join(',')).join('\r\n');
+}
+
+/**
+ * Payments of one commitment, newest first: instalments that count as paid (`recorded` when the user
+ * made the record, otherwise they were counted automatically) and extra repayments.
+ */
+export function paymentLog(c, todayN) {
+  const paid = instalments(c, todayN).filter(e => e.state === 'paid').map(e => {
+    const rec = c.records?.[e.k];
+    return {
+      kind: 'inst', c, k: e.k, on: e.paidOn, amount: e.paidAmount, due: e.amount, dueDay: e.day,
+      at: rec?.at ? dayFromISO(rec.at) : null, recorded: !!rec,
+    };
+  });
+  const extra = (c.extra || []).map((x, i) => ({ kind: 'extra', c, i, on: dayFromISO(x.on), amount: x.amount, at: null, recorded: true }));
+  return [...paid, ...extra].sort((a, b) => b.on - a.on || (b.k ?? 0) - (a.k ?? 0));
+}
+
+/** The payments the user recorded, across several commitments, newest first. */
+export function recordedLog(commitments, todayN) {
+  return commitments
+    .flatMap(c => paymentLog(c, todayN).filter(p => p.recorded))
+    .sort((a, b) => b.on - a.on);
+}
+
+/** One calendar month, `offset` months from today's: totals and counts of what is paid and not yet. */
+export function monthSummary(rows, todayN, cal, offset = 0) {
+  const month = monthOf(todayN, cal, offset);
+  const [first, last] = monthSpan(cal, month);
+  const mine = rows.filter(r => r.day >= first && r.day <= last);
+  const paid = mine.filter(r => r.state === 'paid');
+  const unpaid = mine.filter(r => r.state !== 'paid');
+  return { ...month, paid: total(paid), unpaid: total(unpaid), nPaid: paid.length, nUnpaid: unpaid.length, sum: total(mine) };
 }

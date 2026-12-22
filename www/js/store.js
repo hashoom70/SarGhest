@@ -9,6 +9,7 @@ import { FREQUENCIES } from './schedule.js';
 import { CATEGORIES } from './tracking.js';
 import { CALENDARS, dayFromISO, isoFromDay } from './calendars.js';
 import { LANGS } from './i18n.js';
+import { cleanDays, MAX_OFFSETS } from './remind.js';
 import { Capacitor, registerPlugin } from './vendor/capacitor-core.js';
 
 const KEY = 'ghest';
@@ -97,11 +98,17 @@ const isMoney = v => typeof v === 'number' && v > 0 && isFinite(v);
 /** An object keyed by instalment index whose values all pass `ok`. */
 const isByK = (o, ok) => typeof o === 'object' && !Array.isArray(o) && Object.entries(o).every(([k, v]) => /^\d+$/.test(k) && ok(v));
 
+const isDays = v => Array.isArray(v) && v.length <= MAX_OFFSETS && v.every(n => isInt(n, 0, 30));
+const MAX_NOTE = 1000;
+const MAX_IMAGE = 450_000; // characters of the compressed picture (image.js stays well under)
+const isImage = v => typeof v === 'string' && v.length <= MAX_IMAGE && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(v);
+
 /** Settings added by SarGhest, kept only when well formed. */
 function extraPrefs(p) {
   return {
     ...(typeof p.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.accent) ? { accent: p.accent } : {}),
     ...(isInt(p.remindDays, 0, 30) ? { remindDays: p.remindDays } : {}),
+    ...(isDays(p.remindDays) ? { remindDays: cleanDays(p.remindDays) } : {}),
     ...(isInt(p.remindHour, 0, 23) ? { remindHour: p.remindHour } : {}),
     ...(isInt(p.remindMinute, 0, 59) ? { remindMinute: p.remindMinute } : {}),
     ...(p.v2 ? { v2: true } : {}),
@@ -155,13 +162,20 @@ function validate(doc) {
       || !Object.entries(c.marks).every(([k, v]) => /^\d+$/.test(k) && ['paid', 'unpaid'].includes(v)))) bad('marks');
     if (c.category != null && !CATEGORIES.includes(c.category)) bad('category');
     for (const f of ['amounts', 'steps']) if (c[f] != null && !isByK(c[f], isMoney)) bad(f);
-    if (c.records != null && !isByK(c.records, r => r && isMoney(r.amount) && isISO(r.on))) bad('records');
+    if (c.records != null && !isByK(c.records, r => r && isMoney(r.amount) && isISO(r.on) && (r.at == null || isISO(r.at)))) bad('records');
+    if (c.remind != null && !(typeof c.remind === 'object' && isDays(c.remind.days)
+      && (c.remind.hour == null || isInt(c.remind.hour, 0, 23)) && (c.remind.minute == null || isInt(c.remind.minute, 0, 59)))) bad('remind');
+    if (c.note != null && !(typeof c.note === 'string' && c.note.length <= MAX_NOTE)) bad('note');
+    if (c.image != null && !isImage(c.image)) bad('image');
     return {
       ...(c.askFrom ? { askFrom: c.askFrom } : {}), ...(c.marks ? { marks: { ...c.marks } } : {}),
       ...(c.category ? { category: c.category } : {}), ...(c.endless ? { endless: true } : {}),
       ...(c.once ? { once: true } : {}),
       ...(c.amounts ? { amounts: { ...c.amounts } } : {}), ...(c.steps ? { steps: { ...c.steps } } : {}),
-      ...(c.records ? { records: Object.fromEntries(Object.entries(c.records).map(([k, r]) => [k, { amount: r.amount, on: r.on }])) } : {}),
+      ...(c.records ? { records: Object.fromEntries(Object.entries(c.records).map(([k, r]) => [k, { amount: r.amount, on: r.on, ...(r.at ? { at: r.at } : {}) }])) } : {}),
+      ...(c.remind ? { remind: { days: cleanDays(c.remind.days), hour: c.remind.hour ?? 9, minute: c.remind.minute ?? 0 } } : {}),
+      ...(c.note && c.note.trim() ? { note: c.note.trim() } : {}),
+      ...(c.image ? { image: c.image } : {}),
       id: c.id, name: c.name.trim(), amount: c.amount, currency: c.currency ?? null,
       frequency: c.frequency, calendar: c.calendar,
       payDay: c.frequency === 'yearly' ? { m: c.payDay.m, d: c.payDay.d } : c.payDay,

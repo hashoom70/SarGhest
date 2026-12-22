@@ -422,3 +422,30 @@ body.locked > :not(#lock) { visibility: hidden }
 .pad-finger { margin: 18px auto 0 }
 .sheet .pad-title { margin-top: 6px }
 @media (max-height: 560px) { .pad-keys { grid-template-columns: repeat(3, 56px); gap: 8px } .pad-keys button { inline-size: 56px; block-size: 56px; font-size: 22px } }
+
+/* --- history, report highlights, note and picture --------------------------------------- */
+.hero {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; padding: 16px 18px; border-radius: 18px;
+  background: var(--paid); background: linear-gradient(135deg, var(--paid), color-mix(in srgb, var(--paid) 80%, var(--ink))); color: var(--on-paid);
+}
+.hero span { display: block; font-size: 13px }
+.hero b { display: block; margin-top: 4px; font-size: 24px; overflow-wrap: anywhere }
+.hero em { font-style: normal; font-size: 13.5px; white-space: nowrap }
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px }
+.tiles > div, .tile { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px }
+.tile.wide-tile { margin-top: 8px }
+.tiles span, .tile span { display: block; font-size: 12.5px; color: var(--muted) }
+.tiles b, .tile b { display: block; margin-top: 4px; font-size: 17px; overflow-wrap: anywhere }
+.tiles small, .tile small { display: block; margin-top: 4px; font-size: 12.5px; color: var(--muted) }
+.tiles .bad b { color: var(--err) }
+.hist-name { margin: 6px 0 0; font-weight: 700 }
+.pays li.hist .pay-what b { font-weight: 700 }
+.hist .dot { flex: none; inline-size: 10px; block-size: 10px; border-radius: 50%; background: var(--ok, #2e9e5b) }
+.hist .dot.auto { background: var(--muted); opacity: .55 }
+button.wide { inline-size: 100%; margin-top: 12px }
+.note { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere }
+.thumb { display: block; margin: 10px 0 0; padding: 0; border: 0; background: none; text-align: start }
+.thumb img { display: block; max-inline-size: 100%; max-block-size: 160px; border-radius: 12px; border: 1px solid var(--line); object-fit: cover }
+button.thumb { cursor: zoom-in }
+.sheet img.full { display: block; inline-size: 100%; max-block-size: 70vh; object-fit: contain; border-radius: 10px }
+textarea { inline-size: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; resize: vertical }

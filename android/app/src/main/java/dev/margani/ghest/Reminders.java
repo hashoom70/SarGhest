@@ -20,9 +20,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Reminders. The web app hands over the payments still to be answered, the user's reminder settings
- * (days before, time of day) and what the home screen widget shows; this class decides which are
- * due, posts them, and sets one alarm for the next one. Everything is local.
+ * Reminders. The web app hands over the payments still to be answered, each with the days before the
+ * due date it wants reminders on (several) and the time of day, plus what the home screen widget
+ * shows; this class decides which are due, posts them, and sets one alarm for the next one.
+ * The notification appears at the first of those times, is posted again with an alert at each later
+ * one, and stays until answered. Everything is local.
  */
 final class Reminders {
 
@@ -112,10 +114,19 @@ final class Reminders {
     }
 
     static synchronized void snooze(Context c, String key, int days) {
+        int hour = setting(c, "hour", 9), minute = setting(c, "minute", 0);
+        JSONArray items = items(c);
+        for (int i = 0; i < items.length(); i++) {
+            JSONObject item = items.optJSONObject(i);
+            if (item != null && key.equals(item.optString("key"))) {
+                hour = item.optInt("hour", hour);
+                minute = item.optInt("minute", minute);
+            }
+        }
         Calendar at = Calendar.getInstance();
         at.add(Calendar.DAY_OF_MONTH, days);
-        at.set(Calendar.HOUR_OF_DAY, setting(c, "hour", 9));
-        at.set(Calendar.MINUTE, setting(c, "minute", 0));
+        at.set(Calendar.HOUR_OF_DAY, hour);
+        at.set(Calendar.MINUTE, minute);
         at.set(Calendar.SECOND, 0);
         at.set(Calendar.MILLISECOND, 0);
         JSONObject snooze = object(c, "snooze");
@@ -142,6 +153,12 @@ final class Reminders {
         refresh(c, null);
     }
 
+    /** The days before the due date this item wants reminders on; the app-wide one when it names none. */
+    private static JSONArray daysOf(Context c, JSONObject item) {
+        JSONArray days = item.optJSONArray("offsets");
+        return days != null ? days : new JSONArray().put(setting(c, "days", 0));
+    }
+
     /** @param swiped key of a notification the user swiped away: it comes straight back, silently. */
     static synchronized void refresh(Context c, String swiped) {
         NotificationManagerCompat manager = NotificationManagerCompat.from(c);
@@ -149,11 +166,13 @@ final class Reminders {
         JSONObject labels = labels(c);
         JSONObject answers = object(c, "answers");
         JSONObject snooze = object(c, "snooze");
+        JSONObject stages = object(c, "stage");
         Set<String> posted = new HashSet<>(prefs(c).getStringSet("posted", new HashSet<String>()));
         Set<String> showing = new HashSet<>();
+        JSONObject stagesNow = new JSONObject();
         long now = System.currentTimeMillis();
         long next = now + DAY;
-        int before = setting(c, "days", 0), hour = setting(c, "hour", 9), minute = setting(c, "minute", 0);
+        String today = today();
 
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i);
@@ -161,19 +180,55 @@ final class Reminders {
             String key = item.optString("key");
             // Answered, or answered "not paid" earlier: no notification (the widget still lists it).
             if (answers.has(key) || item.optBoolean("quiet")) continue;
-            long at = snooze.has(key) ? snooze.optLong(key) : remindAt(item.optString("date"), before, hour, minute);
-            if (at > now) {
-                next = Math.min(next, at);
-            } else if (manager.areNotificationsEnabled()) {
-                post(c, manager, item, labels, key.equals(swiped));
-                showing.add(key);
+            String date = item.optString("date");
+            boolean late = date.compareTo(today) < 0;
+            long stage;    // the reminder time reached last; a new one means a fresh alert
+            String when;   // which of the item's texts to show: days before the due date, or "over"
+            if (snooze.has(key)) {
+                long at = snooze.optLong(key);
+                if (at > now) {
+                    next = Math.min(next, at);
+                    continue;
+                }
+                stage = at;
+                when = late ? "over" : "0";
+            } else {
+                JSONArray days = daysOf(c, item);
+                int hour = item.optInt("hour", setting(c, "hour", 9));
+                int minute = item.optInt("minute", setting(c, "minute", 0));
+                long last = -1;
+                int lastDays = 0;
+                for (int j = 0; j < days.length(); j++) {
+                    int d = days.optInt(j);
+                    long at = remindAt(date, d, hour, minute);
+                    if (at <= now) {
+                        if (at > last) {
+                            last = at;
+                            lastDays = d;
+                        }
+                    } else {
+                        next = Math.min(next, at);
+                    }
+                }
+                if (last < 0) continue; // none reached yet, or this one asks for no reminders
+                stage = last;
+                when = late ? "over" : String.valueOf(lastDays);
+            }
+            if (!manager.areNotificationsEnabled()) continue;
+            boolean fresh = !posted.contains(key) || stages.optLong(key, -1) != stage;
+            post(c, manager, item, labels, when, key.equals(swiped) || !fresh, fresh);
+            showing.add(key);
+            try {
+                stagesNow.put(key, stage);
+            } catch (JSONException ignored) {
+                // A long and a string key cannot fail to fit.
             }
         }
 
         for (String key : posted) {
             if (!showing.contains(key)) manager.cancel(key.hashCode());
         }
-        prefs(c).edit().putStringSet("posted", showing).commit();
+        prefs(c).edit().putStringSet("posted", showing).putString("stage", stagesNow.toString()).commit();
 
         AlarmManager alarms = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         PendingIntent wake = broadcast(c, ACTION_WAKE, "", null);
@@ -214,13 +269,16 @@ final class Reminders {
         return PendingIntent.getBroadcast(c, 0, intent, FLAGS);
     }
 
-    private static void post(Context c, NotificationManagerCompat manager, JSONObject item, JSONObject labels, boolean silent) {
+    private static void post(Context c, NotificationManagerCompat manager, JSONObject item, JSONObject labels,
+                             String when, boolean silent, boolean alert) {
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel channel = new NotificationChannel(
                 CHANNEL, labels.optString("channel", "Reminders"), NotificationManager.IMPORTANCE_HIGH);
             c.getSystemService(NotificationManager.class).createNotificationChannel(channel);
         }
         String key = item.optString("key");
+        JSONObject texts = item.optJSONObject("texts");
+        String text = texts != null && texts.has(when) ? texts.optString(when) : item.optString("text");
         PendingIntent open = PendingIntent.getActivity(c, 0, new Intent(c, MainActivity.class), FLAGS);
         Intent later = new Intent(c, SnoozeActivity.class)
             .setData(uri("snooze", key, null))
@@ -230,14 +288,14 @@ final class Reminders {
         NotificationCompat.Builder b = new NotificationCompat.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_reminder)
             .setContentTitle(item.optString("title"))
-            .setContentText(item.optString("text"))
-            .setStyle(new NotificationCompat.BigTextStyle().bigText(item.optString("text")))
+            .setContentText(text)
+            .setStyle(new NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open)
             .setCategory(NotificationCompat.CATEGORY_REMINDER)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setOngoing(true)
             .setAutoCancel(false)
-            .setOnlyAlertOnce(true)
+            .setOnlyAlertOnce(!alert)
             .setSilent(silent)
             // Android 14+ lets ongoing notifications be swiped away; this brings it back.
             .setDeleteIntent(broadcast(c, ACTION_DISMISSED, key, null))
