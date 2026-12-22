@@ -4,6 +4,7 @@
 
 const stack = []; // open pages, bottom to top
 const openers = new Map(); // page -> element that had focus when it was pushed
+const closers = new Map(); // page -> callback once it is closed (sheets remove themselves)
 
 export function initNav() {
   history.replaceState({ depth: 0 }, '');
@@ -25,8 +26,9 @@ export function initNav() {
 }
 
 /** Slide `page` in on top of the current screen. Focus goes to `focusEl`, or the page title. */
-export function push(page, focusEl) {
+export function push(page, focusEl, onClose) {
   openers.set(page, document.activeElement);
+  if (onClose) closers.set(page, onClose);
   stack.push(page);
   page.style.zIndex = String(20 + stack.length);
   page.scrollTop = 0;
@@ -40,6 +42,13 @@ export function push(page, focusEl) {
 /** Go back `n` pages (default one). The popstate handler does the actual hiding. */
 export function back(n = 1) {
   if (stack.length) history.go(-Math.min(n, stack.length));
+}
+
+/** Close the top page, then run `fn` once history has caught up, so `fn` may open another. */
+export function backThen(fn) {
+  if (!stack.length) { fn(); return; }
+  addEventListener('popstate', () => fn(), { once: true });
+  back();
 }
 
 export function isOpen(page) {
@@ -56,6 +65,8 @@ function hide(page) {
   page.inert = true;
   openers.get(page)?.focus?.({ preventScroll: true });
   openers.delete(page);
+  closers.get(page)?.();
+  closers.delete(page);
 }
 
 /** Only the top page (or the home screen when none is open) is interactive. */

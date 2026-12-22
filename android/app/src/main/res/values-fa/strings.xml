@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">سرِ قسط</string>
     <string name="title_activity_main">سرِ قسط</string>
+    <string name="widget_description">پرداخت‌های معوق و سررسیدهای بعدی</string>
 </resources>

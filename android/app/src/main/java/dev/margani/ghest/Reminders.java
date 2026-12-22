@@ -13,14 +13,16 @@ import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
 import java.util.Calendar;
 import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * Instalment reminders. The web app hands over the instalments still to be answered; this class
- * decides which are due, posts them, and sets one alarm for the next one. Everything is local.
+ * Reminders. The web app hands over the payments still to be answered, the user's reminder settings
+ * (days before, time of day) and what the home screen widget shows; this class decides which are
+ * due, posts them, and sets one alarm for the next one. Everything is local.
  */
 final class Reminders {
 
@@ -32,7 +34,6 @@ final class Reminders {
 
     private static final String PREFS = "reminders";
     private static final String CHANNEL = "instalments";
-    private static final int HOUR = 9;
     private static final long DAY = 24 * 60 * 60 * 1000L;
     private static final int FLAGS = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
 
@@ -66,17 +67,43 @@ final class Reminders {
         return object(c, "labels");
     }
 
-    static synchronized void save(Context c, String items, String labels) {
+    static synchronized void save(Context c, String items, String labels, String config, String widget) {
         put(c, "items", items);
         put(c, "labels", labels);
+        put(c, "config", config);
+        put(c, "widget", widget);
         refresh(c, null);
+        WidgetProvider.update(c);
     }
 
-    /** "paid" or "unpaid" from a notification; kept until the app has stored it. */
+    /** Erase all data: nothing left to remind about, no answers, no snoozes. */
+    static synchronized void clear(Context c) {
+        NotificationManagerCompat manager = NotificationManagerCompat.from(c);
+        for (String key : prefs(c).getStringSet("posted", new HashSet<String>())) manager.cancel(key.hashCode());
+        prefs(c).edit().clear().commit();
+        refresh(c, null);
+        WidgetProvider.update(c);
+    }
+
+    static JSONObject widget(Context c) {
+        return object(c, "widget");
+    }
+
+    /** Days before the due date, hour and minute the user chose (default: the due day at 09:00). */
+    private static int setting(Context c, String name, int fallback) {
+        return object(c, "config").optInt(name, fallback);
+    }
+
+    private static String today() {
+        Calendar now = Calendar.getInstance();
+        return String.format(Locale.US, "%04d-%02d-%02d", now.get(Calendar.YEAR), now.get(Calendar.MONTH) + 1, now.get(Calendar.DAY_OF_MONTH));
+    }
+
+    /** "paid" or "unpaid" from a notification, and the day it was answered; kept until the app has stored it. */
     static synchronized void answer(Context c, String key, String value) {
         JSONObject answers = object(c, "answers");
         try {
-            answers.put(key, value);
+            answers.put(key, new JSONObject().put("v", value).put("on", today()));
         } catch (JSONException e) {
             return;
         }
@@ -87,8 +114,8 @@ final class Reminders {
     static synchronized void snooze(Context c, String key, int days) {
         Calendar at = Calendar.getInstance();
         at.add(Calendar.DAY_OF_MONTH, days);
-        at.set(Calendar.HOUR_OF_DAY, HOUR);
-        at.set(Calendar.MINUTE, 0);
+        at.set(Calendar.HOUR_OF_DAY, setting(c, "hour", 9));
+        at.set(Calendar.MINUTE, setting(c, "minute", 0));
         at.set(Calendar.SECOND, 0);
         at.set(Calendar.MILLISECOND, 0);
         JSONObject snooze = object(c, "snooze");
@@ -126,13 +153,15 @@ final class Reminders {
         Set<String> showing = new HashSet<>();
         long now = System.currentTimeMillis();
         long next = now + DAY;
+        int before = setting(c, "days", 0), hour = setting(c, "hour", 9), minute = setting(c, "minute", 0);
 
         for (int i = 0; i < items.length(); i++) {
             JSONObject item = items.optJSONObject(i);
             if (item == null) continue;
             String key = item.optString("key");
-            if (answers.has(key)) continue;
-            long at = snooze.has(key) ? snooze.optLong(key) : dueAt(item.optString("date"));
+            // Answered, or answered "not paid" earlier: no notification (the widget still lists it).
+            if (answers.has(key) || item.optBoolean("quiet")) continue;
+            long at = snooze.has(key) ? snooze.optLong(key) : remindAt(item.optString("date"), before, hour, minute);
             if (at > now) {
                 next = Math.min(next, at);
             } else if (manager.areNotificationsEnabled()) {
@@ -148,17 +177,27 @@ final class Reminders {
 
         AlarmManager alarms = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
         PendingIntent wake = broadcast(c, ACTION_WAKE, "", null);
-        if (items.length() == 0) alarms.cancel(wake);
-        else alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, wake);
+        if (items.length() == 0) {
+            alarms.cancel(wake);
+        } else if (Build.VERSION.SDK_INT < 31 || alarms.canScheduleExactAlarms()) {
+            try {
+                alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, wake);
+            } catch (SecurityException e) {
+                alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, wake);
+            }
+        } else {
+            alarms.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, wake);
+        }
     }
 
-    /** 09:00 local time on an ISO date. */
-    private static long dueAt(String iso) {
+    /** The time a reminder appears: `before` days ahead of the due date, at hour:minute local time. */
+    private static long remindAt(String iso, int before, int hour, int minute) {
         String[] p = iso.split("-");
         if (p.length != 3) return Long.MAX_VALUE;
         Calendar at = Calendar.getInstance();
         at.clear();
-        at.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]), HOUR, 0);
+        at.set(Integer.parseInt(p[0]), Integer.parseInt(p[1]) - 1, Integer.parseInt(p[2]), hour, minute);
+        at.add(Calendar.DAY_OF_MONTH, -before);
         return at.getTimeInMillis();
     }
 

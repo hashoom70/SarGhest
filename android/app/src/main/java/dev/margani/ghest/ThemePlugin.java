@@ -36,6 +36,7 @@ public class ThemePlugin extends Plugin {
             case "light":
                 return AppCompatDelegate.MODE_NIGHT_NO;
             case "dark":
+            case "black":
                 return AppCompatDelegate.MODE_NIGHT_YES;
             default:
                 return AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM;

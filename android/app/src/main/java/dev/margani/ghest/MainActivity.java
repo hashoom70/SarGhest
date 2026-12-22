@@ -33,6 +33,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(ThemePlugin.class);
         registerPlugin(ReminderPlugin.class);
+        registerPlugin(BiometricPlugin.class);
+        registerPlugin(PrinterPlugin.class);
         super.onCreate(savedInstanceState);
 
         // Without the @capacitor/app plugin nothing handles Back, so Android closed the app

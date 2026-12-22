@@ -42,8 +42,17 @@ public class ReminderPlugin extends Plugin {
             call.reject("items and labels are required");
             return;
         }
+        JSObject config = call.getObject("config");
+        JSObject widget = call.getObject("widget");
         if (items.length() > 0) askPermission();
-        Reminders.save(getContext(), items.toString(), labels.toString());
+        Reminders.save(getContext(), items.toString(), labels.toString(),
+            config == null ? "{}" : config.toString(), widget == null ? "{}" : widget.toString());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void clear(PluginCall call) {
+        Reminders.clear(getContext());
         call.resolve();
     }
 

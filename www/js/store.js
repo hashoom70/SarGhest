@@ -6,13 +6,14 @@
 //   { app: 'ghest', version: 1, prefs: {lang, displayCalendar, currency, theme}, commitments: [...] }
 
 import { FREQUENCIES } from './schedule.js';
+import { CATEGORIES } from './tracking.js';
 import { CALENDARS, dayFromISO, isoFromDay } from './calendars.js';
 import { LANGS } from './i18n.js';
 import { Capacitor, registerPlugin } from './vendor/capacitor-core.js';
 
 const KEY = 'ghest';
 const VERSION = 1;
-export const THEMES = ['system', 'light', 'dark'];
+export const THEMES = ['system', 'light', 'dark', 'black'];
 
 const native = Capacitor.isNativePlatform();
 const Preferences = native ? registerPlugin('Preferences') : null;
@@ -30,6 +31,26 @@ export async function load(defaults) {
   return { app: 'ghest', version: VERSION, prefs: { ...defaults }, commitments: [] };
 }
 
+/** A value kept apart from the document, so it is not in backups (the app lock). */
+export async function loadRaw(key) {
+  try { return native ? (await Preferences.get({ key })).value : localStorage.getItem(key); } catch { return null; }
+}
+
+export async function saveRaw(key, value) {
+  if (native) await Preferences.set({ key, value });
+  else localStorage.setItem(key, value);
+}
+
+/** Everything the app has stored, for "erase all data". */
+export async function eraseAll() {
+  if (native) await Preferences.clear();
+  else {
+    for (const k of Object.keys(localStorage)) {
+      if (k === KEY || k.startsWith('ghest-') || k.startsWith('sarghest-')) localStorage.removeItem(k);
+    }
+  }
+}
+
 export async function save(doc) {
   const raw = JSON.stringify(doc);
   if (native) await Preferences.set({ key: KEY, value: raw });
@@ -38,21 +59,23 @@ export async function save(doc) {
 
 /** Hand the backup to the system share sheet (Android) or download it (browser). */
 export async function exportFile(doc, todayISO) {
-  const name = `ghest-${todayISO}.json`;
-  const data = JSON.stringify(doc, null, 2);
+  await shareText(`sarghest-${todayISO}.json`, JSON.stringify(doc, null, 2), 'application/json');
+}
+
+export async function shareText(name, data, type) {
   if (native) {
     const { uri } = await Filesystem.writeFile({ path: name, data, directory: 'CACHE', encoding: 'utf8' });
     await Share.share({ title: name, files: [uri] });
     return;
   }
   // Mobile browsers: hand the file to the share sheet, like the Android app does.
-  const file = new File([data], name, { type: 'application/json' });
+  const file = new File([data], name, { type });
   if (navigator.canShare?.({ files: [file] })) {
     await navigator.share({ files: [file], title: name });
     return;
   }
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  a.href = URL.createObjectURL(new Blob([data], { type }));
   a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
@@ -69,6 +92,21 @@ const isCurrency = v => typeof v === 'string' && /^[A-Z]{3}$/.test(v);
 // Own keys only (#92): a plain lookup also finds 'constructor' and the like on Object.prototype,
 // and a backup holding one was accepted, then crashed every launch.
 const isKey = (o, k) => typeof k === 'string' && Object.hasOwn(o, k);
+
+const isMoney = v => typeof v === 'number' && v > 0 && isFinite(v);
+/** An object keyed by instalment index whose values all pass `ok`. */
+const isByK = (o, ok) => typeof o === 'object' && !Array.isArray(o) && Object.entries(o).every(([k, v]) => /^\d+$/.test(k) && ok(v));
+
+/** Settings added by SarGhest, kept only when well formed. */
+function extraPrefs(p) {
+  return {
+    ...(typeof p.accent === 'string' && /^#[0-9a-fA-F]{6}$/.test(p.accent) ? { accent: p.accent } : {}),
+    ...(isInt(p.remindDays, 0, 30) ? { remindDays: p.remindDays } : {}),
+    ...(isInt(p.remindHour, 0, 23) ? { remindHour: p.remindHour } : {}),
+    ...(isInt(p.remindMinute, 0, 59) ? { remindMinute: p.remindMinute } : {}),
+    ...(p.v2 ? { v2: true } : {}),
+  };
+}
 
 function fail(msg) { throw new Error(`invalid backup: ${msg}`); }
 
@@ -115,8 +153,15 @@ function validate(doc) {
     if (c.askFrom != null && !isISO(c.askFrom)) bad('askFrom');
     if (c.marks != null && (typeof c.marks !== 'object' || Array.isArray(c.marks)
       || !Object.entries(c.marks).every(([k, v]) => /^\d+$/.test(k) && ['paid', 'unpaid'].includes(v)))) bad('marks');
+    if (c.category != null && !CATEGORIES.includes(c.category)) bad('category');
+    for (const f of ['amounts', 'steps']) if (c[f] != null && !isByK(c[f], isMoney)) bad(f);
+    if (c.records != null && !isByK(c.records, r => r && isMoney(r.amount) && isISO(r.on))) bad('records');
     return {
       ...(c.askFrom ? { askFrom: c.askFrom } : {}), ...(c.marks ? { marks: { ...c.marks } } : {}),
+      ...(c.category ? { category: c.category } : {}), ...(c.endless ? { endless: true } : {}),
+      ...(c.once ? { once: true } : {}),
+      ...(c.amounts ? { amounts: { ...c.amounts } } : {}), ...(c.steps ? { steps: { ...c.steps } } : {}),
+      ...(c.records ? { records: Object.fromEntries(Object.entries(c.records).map(([k, r]) => [k, { amount: r.amount, on: r.on }])) } : {}),
       id: c.id, name: c.name.trim(), amount: c.amount, currency: c.currency ?? null,
       frequency: c.frequency, calendar: c.calendar,
       payDay: c.frequency === 'yearly' ? { m: c.payDay.m, d: c.payDay.d } : c.payDay,
@@ -128,7 +173,7 @@ function validate(doc) {
   });
   return {
     app: 'ghest', version: VERSION,
-    prefs: { lang: p.lang, displayCalendar: p.displayCalendar, currency: p.currency, theme: p.theme ?? 'system' },
+    prefs: { lang: p.lang, displayCalendar: p.displayCalendar, currency: p.currency, theme: p.theme ?? 'system', ...extraPrefs(p) },
     commitments,
   };
 }

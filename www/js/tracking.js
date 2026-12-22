@@ -1,74 +1,137 @@
-// Which instalments have really been paid. schedule.js assumes every instalment up to today was
-// made; from `askFrom` on, one counts only after the user says so (`marks[k]`: 'paid'|'unpaid').
-// Pure functions, on top of schedule.js so its maths stays untouched.
+// What has really been paid, instalment by instalment, on top of schedule.js (whose maths stays
+// untouched). Pure functions.
+//
+// Per commitment, keyed by instalment index k:
+//   marks[k]   'paid' | 'unpaid'        the user's own answer
+//   records[k] {amount, on}             what was actually paid, and on which ISO date
+//   amounts[k] number                   this one instalment is due for a different amount
+//   steps[k]   number                   from this instalment on, the amount is different
+// Without an answer, an instalment dated before `askFrom` counts as paid; from `askFrom` on it
+// stays open until the user says it was paid.
 
-import { paymentDay, payments, ledger, status } from './schedule.js';
+import { paymentDay, status, ledger, PER_YEAR } from './schedule.js';
 import { dayFromISO } from './calendars.js';
 
-const asks = (c, day) => c.askFrom != null && day >= dayFromISO(c.askFrom);
+export const CATEGORIES = ['loan', 'bill', 'insurance', 'cheque', 'subscription', 'other'];
+export const categoryOf = c => c.category || 'loan';
 
-/** Instalments due by `todayN` and not paid, oldest first. */
-export function openItems(c, todayN) {
-  if (c.askFrom == null) return [];
-  return payments(c, todayN)
-    .filter(e => e.k != null && asks(c, e.day) && c.marks?.[e.k] !== 'paid')
-    .reverse();
+/** Day and scheduled amount of every instalment. */
+function scheduleOf(c) {
+  if (c.extra?.length) {
+    const events = ledger(c).events.filter(e => e.k != null);
+    return events.map(e => ({ k: e.k, day: e.day, base: e.amount }));
+  }
+  return Array.from({ length: c.total }, (_, k) => ({ k, day: paymentDay(c, k), base: c.amount }));
 }
 
-/** Total of every instalment and extra repayment over the life of the loan. */
-export function repayTotal(c) {
-  if (!c.extra?.length) return c.amount * c.total;
-  return ledger(c).events.reduce((a, e) => a + e.amount, 0);
+/** Instalments with their due amount and state on `todayN`: 'paid', 'open' or 'future'. */
+export function instalments(c, todayN) {
+  const from = c.askFrom == null ? Infinity : dayFromISO(c.askFrom);
+  const steps = Object.keys(c.steps || {}).map(Number).sort((a, b) => a - b);
+  let si = 0, step = null;
+  return scheduleOf(c).map(({ k, day, base }) => {
+    while (si < steps.length && steps[si] <= k) step = c.steps[steps[si++]];
+    const amount = c.amounts?.[k] ?? step ?? base;
+    const mark = c.marks?.[k];
+    const paid = mark ? mark === 'paid' : day <= todayN && day < from;
+    const rec = paid ? c.records?.[k] : null;
+    return {
+      k, day, base, amount,
+      state: paid ? 'paid' : day <= todayN ? 'open' : 'future',
+      paidAmount: paid ? rec?.amount ?? amount : 0,
+      paidOn: paid ? (rec?.on ? dayFromISO(rec.on) : day) : null,
+    };
+  });
 }
 
-/** status() corrected for unpaid instalments. */
+const sum = (list, key) => list.reduce((a, e) => a + e[key], 0);
+
+/** status() corrected for what was really paid. */
 export function tracked(c, todayN) {
   const s = status(c, todayN);
-  const open = openItems(c, todayN);
-  const openK = new Set(open.map(e => e.k));
-  const overdue = open.reduce((a, e) => a + e.amount, 0);
-  const last = payments(c, todayN).find(e => e.k != null && !openK.has(e.k));
+  const all = instalments(c, todayN);
+  const paidList = all.filter(e => e.state === 'paid');
+  const open = all.filter(e => e.state === 'open');
+  const future = all.filter(e => e.state === 'future');
+  const overdue = sum(open, 'amount');
+  const owed = overdue + sum(future, 'amount');
+  const extraPaid = (c.extra || []).filter(e => dayFromISO(e.on) <= todayN).reduce((a, e) => a + e.amount, 0);
+  const extraAll = (c.extra || []).reduce((a, e) => a + e.amount, 0);
+  const paidTotal = sum(paidList, 'paidAmount') + extraPaid;
+  const early = paidList.filter(e => e.day > todayN);
+  const principal = c.apr ? Math.min(owed, Math.max(0, s.principal + sum(open, 'base') - sum(early, 'base'))) : owed;
   return {
     ...s,
-    paid: s.paid - open.length,
-    remaining: s.remaining + open.length,
-    owed: s.owed + overdue,
-    principal: s.principal + overdue,
-    done: s.done && !open.length,
-    lastPaid: last ? last.day : null,
-    scheduledPaid: s.paid,
+    all,
     open,
-    openK,
+    openK: new Set(open.map(e => e.k)),
     overdue,
-    firstDay: paymentDay(c, 0),
-    repayTotal: repayTotal(c),
+    paid: paidList.length,
+    remaining: open.length + future.length,
+    scheduledPaid: s.paid,
+    owed,
+    principal,
+    interest: owed - principal,
+    done: !open.length && !future.length,
+    amount: future[0]?.amount ?? open[0]?.amount ?? s.amount,
+    next: future[0]?.day ?? null,
+    lastPaid: paidList.length ? Math.max(...paidList.map(e => e.paidOn)) : null,
+    monthly: future.length ? (future[0].amount * PER_YEAR[c.frequency]) / 12 : 0,
+    firstDay: all.length ? all[0].day : paymentDay(c, 0),
+    paidTotal,
+    // Everything this loan costs: what was paid plus what is still due.
+    repayTotal: sum(paidList, 'paidAmount') + owed + extraAll,
   };
 }
 
+export function openItems(c, todayN) {
+  return instalments(c, todayN).filter(e => e.state === 'open');
+}
+
 /**
- * What the phone should remind about: instalments already due (except those answered
- * "not paid") and the next `ahead` ones.
+ * What the phone should know about: everything overdue and the next `ahead` instalments.
+ * `quiet` ones (answered "not paid") show in the widget but raise no notification.
  */
 export function reminderItems(c, todayN, ahead = 24) {
   if (c.askFrom == null) return [];
-  const due = openItems(c, todayN).filter(e => c.marks?.[e.k] !== 'unpaid');
-  const wanted = e => e.day > todayN && asks(c, e.day) && !c.marks?.[e.k];
-  const future = [];
-  if (c.extra?.length) {
-    future.push(...ledger(c).events.filter(e => e.k != null && wanted(e)).slice(0, ahead));
-  } else {
-    for (let k = status(c, todayN).paid; k < c.total && future.length < ahead; k++) {
-      const e = { k, day: paymentDay(c, k), amount: c.amount };
-      if (wanted(e)) future.push(e);
-    }
-  }
-  return [...due, ...future];
+  const all = instalments(c, todayN).filter(e => e.state !== 'paid');
+  const open = all.filter(e => e.state === 'open');
+  const future = all.filter(e => e.state === 'future').slice(0, ahead);
+  return [...open, ...future].map(e => ({ ...e, quiet: c.marks?.[e.k] === 'unpaid' }));
 }
 
-/** Record an answer; `value` null forgets it, so the instalment is asked about again. */
-export function setMark(c, k, value) {
-  const marks = { ...c.marks };
-  if (value) marks[k] = value;
-  else delete marks[k];
-  c.marks = marks;
+const without = (obj, k) => {
+  const next = { ...obj };
+  delete next[k];
+  return next;
+};
+
+/** It was paid: how much, and on which ISO date. */
+export function pay(c, k, amount, on) {
+  c.marks = { ...c.marks, [k]: 'paid' };
+  c.records = { ...c.records, [k]: { amount, on } };
+}
+
+/** It was not paid after all, or the notification's "not paid". */
+export function unpay(c, k, day, todayN) {
+  c.records = without(c.records, k);
+  // Only where silence would mean "paid" (or a due one to stop asking about) is a mark needed.
+  const auto = day <= todayN && (c.askFrom == null || day < dayFromISO(c.askFrom));
+  c.marks = auto ? { ...c.marks, [k]: 'unpaid' } : without(c.marks, k);
+}
+
+export function markUnpaid(c, k) {
+  c.records = without(c.records, k);
+  c.marks = { ...c.marks, [k]: 'unpaid' };
+}
+
+/** Change what instalment k is due for; `onwards` changes every later one too. */
+export function setAmount(c, k, amount, onwards = false) {
+  if (!onwards) {
+    c.amounts = { ...c.amounts, [k]: amount };
+    return;
+  }
+  const keep = obj => Object.fromEntries(Object.entries(obj || {}).filter(([j]) => +j < k));
+  c.amounts = keep(c.amounts);
+  c.steps = { ...keep(c.steps), [k]: amount };
 }
