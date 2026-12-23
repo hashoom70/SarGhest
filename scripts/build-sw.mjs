@@ -15,7 +15,9 @@ const SKIP = new Set(['sw.js', 'webview-update.html', '_headers', 'version.json'
 function walk(dir) {
   return readdirSync(dir).sort().flatMap(name => {
     const p = join(dir, name);
-    if (statSync(p).isDirectory()) return walk(p);
+    // Logo files a user adds in www/banks/ are read at run time; they stay out of the list and the hash,
+    // so adding them never makes the CI's up-to-date check fail.
+    if (statSync(p).isDirectory()) return dir === WWW && name === 'banks' ? [] : walk(p);
     const rel = relative(WWW, p);
     return SKIP.has(rel) || name.endsWith('.LICENSE') || name === 'OFL.txt' ? [] : [rel];
   });

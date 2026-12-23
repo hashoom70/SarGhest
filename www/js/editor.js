@@ -10,7 +10,7 @@ import { state, actions, $, esc, field, text, seg, select, dateField, findC, set
 import { detailsId } from './details.js';
 import { remindOf, defaultsOf } from './remind.js';
 import { numberWords } from './words.js';
-import { BANKS, OTHER_BANK, bankLabel, bankShort, bankBadge } from './banks.js';
+import { OTHER_BANK, bankLabel, bankShort, bankBadge, findBanks } from './banks.js';
 import { openPast } from './pastpay.js';
 
 const CAL_ORDER = ['jalali', 'gregorian', 'hijri'];
@@ -134,7 +134,7 @@ function renderEditor(errors = {}) {
 
   const bank = d.category === 'loan'
     ? field('bank', t.bankField, `<button type="button" class="bankbtn" data-bank>${
-      d.bank ? `<span class="bk" aria-hidden="true">${esc(bankBadge(d.bank, lang))}</span><span>${esc(bankLabel(d.bank, lang))}</span>` : `<span>${esc(t.bankPick)}</span>`
+      d.bank ? `<span class="bk"${d.bank === OTHER_BANK ? '' : ` data-bank="${esc(d.bank)}"`} aria-hidden="true">${esc(bankBadge(d.bank, lang))}</span><span>${esc(bankLabel(d.bank, lang))}</span>` : `<span>${esc(t.bankPick)}</span>`
     }<span class="chev" aria-hidden="true">▾</span></button>`)
     : '';
   const endlessBox = `<label class="check"><input type="checkbox" name="endless"${d.endless ? ' checked' : ''}><span>${esc(t.noEnd)}</span></label>`;
@@ -341,15 +341,25 @@ function onSubmit(e) {
   else back();
 }
 
-/** The bank picker: a plain tile per bank (its initial, never its logo). */
+/** The bank picker: type a few letters and pick; a plain tile per bank (its initial, or a logo file the user added). */
 function openBankPicker() {
   collect();
   const { t, lang } = state.I;
   const sheet = openSheet(t.bankSheet);
-  const tile = (id, label, badge) => `<button type="button" class="bank-tile${draft.bank === id ? ' on' : ''}" data-id="${esc(id ?? '')}"><span class="bk" aria-hidden="true">${esc(badge)}</span><span>${esc(label)}</span></button>`;
+  const tile = id => `<button type="button" class="bank-tile${draft.bank === id ? ' on' : ''}" data-id="${esc(id)}"><span class="bk"${id === OTHER_BANK ? '' : ` data-bank="${esc(id)}"`} aria-hidden="true">${esc(bankBadge(id, lang))}</span><span>${esc(bankShort(id, lang))}</span></button>`;
   sheet.innerHTML = `<h2 class="sheet-title">${esc(t.bankSheet)}</h2>
-    <div class="bank-grid">${BANKS.map(b => tile(b[0], bankShort(b[0], lang), bankBadge(b[0], lang))).join('')}${tile(OTHER_BANK, bankShort(OTHER_BANK, lang), bankBadge(OTHER_BANK, lang))}</div>
+    <input type="search" class="bank-search" placeholder="${esc(t.bankSearch)}" autocomplete="off" enterkeyhint="search">
+    <p class="hint bank-none" hidden>${esc(t.bankNoMatch)}</p>
+    <div class="bank-grid"></div>
     <button type="button" class="linkish" data-id="">${esc(t.bankNone)}</button>`;
+  const grid = sheet.querySelector('.bank-grid');
+  const draw = q => {
+    const ids = findBanks(q);
+    grid.innerHTML = ids.concat(OTHER_BANK).map(tile).join('');
+    sheet.querySelector('.bank-none').hidden = ids.length > 0;
+  };
+  draw('');
+  sheet.querySelector('.bank-search').addEventListener('input', e => draw(e.target.value));
   sheet.addEventListener('click', e => {
     const b = e.target.closest('[data-id]');
     if (!b) return;

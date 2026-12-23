@@ -15,7 +15,13 @@ export const BANKS = [
   ['gardeshgari', 'گردشگری', 'Gardeshgari'], ['hekmat', 'حکمت ایرانیان', 'Hekmat Iranian'],
   ['middle-east', 'خاورمیانه', 'Middle East'], ['mehr', 'قرض‌الحسنه مهر ایران', 'Mehr Iran'],
   ['resalat', 'قرض‌الحسنه رسالت', 'Resalat'],
+  // Merged into other banks since, but old loans still carry their names.
+  ['mellal', 'ملل', 'Mellal'], ['kosar', 'کوثر', 'Kosar'], ['ansar', 'انصار', 'Ansar'],
+  ['ghavamin', 'قوامین', 'Ghavamin'], ['mehr-eghtesad', 'مهر اقتصاد', 'Mehr Eghtesad'],
 ];
+
+// Credit institutions rather than banks.
+const INSTITUTIONS = new Set(['mellal', 'kosar', 'ghavamin']);
 
 export const OTHER_BANK = 'other';
 export const BANK_IDS = [...BANKS.map(b => b[0]), OTHER_BANK];
@@ -28,6 +34,7 @@ export function bankLabel(id, lang = 'fa') {
   if (id === OTHER_BANK) return lang === 'fa' ? 'بانک دیگر' : 'Other bank';
   const b = BANKS.find(x => x[0] === id);
   if (!b) return '';
+  if (INSTITUTIONS.has(id)) return lang === 'fa' ? `مؤسسه ${b[1]}` : `${b[2]} Credit Institution`;
   return lang === 'fa' ? `بانک ${b[1]}` : `${b[2]} Bank`;
 }
 
@@ -40,3 +47,27 @@ export function bankShort(id, lang = 'fa') {
 
 /** One letter for the badge. */
 export const bankBadge = (id, lang = 'fa') => [...bankShort(id, lang)][0] || '';
+
+const norm = s => String(s ?? '').toLowerCase()
+  .replace(/ي/g, 'ی').replace(/ك/g, 'ک').replace(/ؤ/g, 'و').replace(/[أإآ]/g, 'ا').replace(/ة/g, 'ه')
+  .replace(/[\u200c\u200f\u064b-\u065f]/g, ' ').replace(/\s+/g, ' ').trim();
+
+/**
+ * The bank ids matching what was typed, best first: names that start with it, then names with a
+ * word that starts with it, then names that contain it. Persian or English; "بانک" in front is ignored.
+ * Nothing typed: every bank, in the list's order.
+ */
+export function findBanks(query) {
+  const q = norm(query).replace(/^(بانک|موسسه|bank)\s*/, '');
+  if (!q) return BANKS.map(b => b[0]);
+  const hits = [];
+  BANKS.forEach((b, i) => {
+    let best = null;
+    for (const name of [norm(b[1]), norm(b[2])]) {
+      const rank = name.startsWith(q) ? 0 : name.split(' ').some(w => w.startsWith(q)) ? 1 : name.includes(q) ? 2 : null;
+      if (rank !== null && (best === null || rank < best)) best = rank;
+    }
+    if (best !== null) hits.push([best, i, b[0]]);
+  });
+  return hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]).map(h => h[2]);
+}

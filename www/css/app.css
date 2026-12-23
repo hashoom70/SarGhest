@@ -486,3 +486,9 @@ details.more[open] { padding-block-end: 6px }
 /* the words under an amount make its column taller; the other column keeps its label on top */
 .split:has(.words) { align-items: start }
 .split:has(.words) > .field > label { flex: 0 0 auto }
+
+/* bank search, and a logo file the user added in place of the initial */
+.bank-search { inline-size: 100%; block-size: 46px; margin-top: 8px; padding: 8px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px }
+.bank-none { margin: 10px 0 0 }
+.bk.logo { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 2px; overflow: hidden }
+.bk.logo img { inline-size: 100%; block-size: 100%; object-fit: contain }

@@ -13,6 +13,7 @@ import { initNav, push, isOpen, depth } from './nav.js';
 import { initPwa, applyUpdate, isBrowser, canPromptInstall, promptInstall, requestPersistentStorage } from './pwa.js';
 import { state, actions, $, esc, curOf, setTitle } from './ui.js';
 import { initDateFields } from './datepicker.js';
+import { initLogos } from './logos.js';
 import { initLock, hasLock, isLocked } from './lock.js';
 import { renderHome, initHome, fitTotals, currencyOrder } from './home.js';
 import { openDetails, renderDetails, initDetails } from './details.js';
@@ -41,6 +42,7 @@ async function init() {
 
   Object.assign(actions, { persist, render, applyPrefs, queueSync, openDetails });
   initDateFields();
+  initLogos();
   initHome(openDetails, render);
   initDetails();
   initHistory();

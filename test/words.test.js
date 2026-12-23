@@ -59,3 +59,20 @@ test('banks: unique ids, names, badges, unknown ids ignored', () => {
   assert.equal(bankBadge('mellat', 'fa'), 'م');
   assert.equal(bankBadge('mellat', 'en'), 'M');
 });
+
+test('bank search: a few letters, Persian or English', async () => {
+  const { findBanks, bankLabel } = await import('../www/js/banks.js');
+  const m = findBanks('م');
+  assert.deepEqual(m.slice(0, 2), ['melli', 'mellat']);
+  assert.ok(m.includes('mellal') && m.includes('maskan') && m.includes('mehr'));
+  assert.equal(findBanks('ملل')[0], 'mellal');
+  assert.equal(findBanks('بانک ملت')[0], 'mellat');
+  assert.deepEqual(findBanks('mel').slice(0, 3), ['melli', 'mellat', 'mellal']);
+  assert.equal(findBanks('پست بانک')[0], 'postbank');   // the half-space in پست‌بانک and a plain space are the same
+  assert.deepEqual(findBanks('ي'), findBanks('ی'));       // Arabic yeh reads as Persian yeh
+  assert.equal(findBanks('  ')[0], 'melli');             // nothing typed: all, in order
+  assert.equal(findBanks('zzzz').length, 0);
+  assert.equal(findBanks('').length, BANKS.length);
+  assert.equal(bankLabel('mellal', 'fa'), 'مؤسسه ملل');
+  assert.equal(bankLabel('melli', 'fa'), 'بانک ملی');
+});

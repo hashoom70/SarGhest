@@ -24,7 +24,7 @@ export function dueIn(day) {
 /** A commitment's mark: its bank's initial when it has one, otherwise its category's icon. */
 export function catIcon(c) {
   const cat = c.category || 'loan';
-  if (cat === 'loan' && c.bank) return `<span class="bk" aria-hidden="true">${esc(bankBadge(c.bank, state.I.lang))}</span>`;
+  if (cat === 'loan' && c.bank) return `<span class="bk"${c.bank === 'other' ? '' : ` data-bank="${esc(c.bank)}"`} aria-hidden="true">${esc(bankBadge(c.bank, state.I.lang))}</span>`;
   return CATEGORY_ICON[cat];
 }
 
