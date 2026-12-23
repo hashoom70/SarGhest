@@ -2,7 +2,7 @@
 
 import { tracked, categoryOf, CATEGORIES } from './tracking.js';
 import { allRows, homeSections, total, valueOf } from './report.js';
-import { state, $, esc, curOf, CATEGORY_ICON } from './ui.js';
+import { state, $, esc, curOf, CATEGORY_ICON, dueIn, catIcon } from './ui.js';
 import { openPayment } from './paysheet.js';
 
 export const filter = { q: '', cat: 'all' };
@@ -85,10 +85,10 @@ function dueRow(r, { dateOnly = false } = {}) {
   const { t, money, date } = state.I;
   const c = r.c;
   const paid = r.state === 'paid';
-  const sub = paid ? t.paidLine(date(r.paidOn, c.calendar)) : `${t.dueOnShort(date(r.day, c.calendar))}${c.marks?.[r.k] === 'unpaid' ? ` · ${t.markedUnpaid}` : ''}`;
+  const sub = paid ? t.paidLine(date(r.paidOn, c.calendar)) : `${t.dueOnShort(date(r.day, c.calendar))} · ${dueIn(r.day)}${c.marks?.[r.k] === 'unpaid' ? ` · ${t.markedUnpaid}` : ''}`;
   return `<li class="due ${paid ? 'done' : r.state}">
     <button type="button" class="due-main" data-row data-id="${esc(c.id)}" data-k="${r.k}">
-      <span class="ic" aria-hidden="true">${CATEGORY_ICON[r.category]}</span>
+      <span class="ic" aria-hidden="true">${catIcon(c)}</span>
       <span class="due-what"><b>${esc(c.name)}</b><small>${sub}</small></span>
       <b class="due-amt"><bdi>${money(valueOf(r), curOf(c), true)}</bdi></b>
     </button>
@@ -130,22 +130,23 @@ function row({ c, cur, s }) {
   const { t, num, money, monthYear, date } = state.I;
   const category = categoryOf(c);
   const hot = c.apr && c.apr === view.hottest && !s.done;
-  let meta, amount = '', bar = '';
+  let meta, amount = '', bar = '', next = '';
   if (c.endless) {
-    meta = s.next != null ? t.nextOn(date(s.next, c.calendar)) : t.endlessLabel;
+    meta = s.next != null ? `${t.nextOn(date(s.next, c.calendar))} · ${dueIn(s.next)}` : t.endlessLabel;
     amount = money(s.amount, cur);
   } else if (c.once) {
-    meta = s.done ? t.finishedOn(date(s.lastPaid ?? s.firstDay, c.calendar)) : t.dueOnShort(date(s.firstDay, c.calendar));
+    meta = s.done ? t.finishedOn(date(s.lastPaid ?? s.firstDay, c.calendar)) : `${t.dueOnShort(date(s.firstDay, c.calendar))} · ${dueIn(s.firstDay)}`;
     amount = s.done ? '' : money(s.owed, cur);
   } else {
     meta = s.done ? t.finishedOn(monthYear(s.end, c.calendar)) : t.leftEnds(num(s.remaining), num(s.total), monthYear(s.end, c.calendar));
     amount = s.done ? '' : money(s.owed, cur);
     bar = `<span class="mini" aria-hidden="true"><i style="inline-size:${(100 * s.paid) / s.total}%"></i></span>`;
+    if (!s.done && s.next != null) next = `<span class="lr-next">${esc(t.nextPay(date(s.next, c.calendar), dueIn(s.next)))}</span>`;
   }
   const late = s.open.length ? `<span class="lr-late">${esc(t.openTitle(num(s.open.length)))}</span>` : '';
   return `<button type="button" class="card loan-row${hot ? ' hot' : ''}${s.done ? ' done' : ''}" data-id="${esc(c.id)}">
-    <span class="lr-top"><span class="name"><span aria-hidden="true">${CATEGORY_ICON[category]}</span> ${esc(c.name)}</span><span class="lr-amt">${amount}</span></span>
-    ${bar}<span class="lr-meta">${esc(meta)}</span>${late}
+    <span class="lr-top"><span class="name"><span aria-hidden="true">${catIcon(c)}</span> ${esc(c.name)}</span><span class="lr-amt">${amount}</span></span>
+    ${bar}<span class="lr-meta">${esc(meta)}</span>${next}${late}
   </button>`;
 }
 

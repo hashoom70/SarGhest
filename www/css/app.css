@@ -448,3 +448,41 @@ body.locked > :not(#lock) { visibility: hidden }
 button.wide { inline-size: 100%; margin-top: 12px }
 .note { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); font-size: 14px; white-space: pre-wrap; overflow-wrap: anywhere }
 textarea { inline-size: 100%; box-sizing: border-box; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; resize: vertical }
+
+/* the amount in words, the bank picker, the folded extra options, the past instalments */
+.field small.words { display: block; margin: 5px 0 0; font-size: 13.5px; font-weight: 600; color: var(--paid) }
+.field small.words:empty { display: none }
+.bk {
+  display: inline-grid; place-items: center; inline-size: 26px; block-size: 26px; flex: none; border-radius: 50%;
+  background: color-mix(in srgb, var(--paid) 16%, var(--surface)); color: var(--paid); font-size: 14px; font-weight: 800; line-height: 1;
+}
+.bankbtn {
+  display: flex; align-items: center; gap: 10px; inline-size: 100%; block-size: 46px; padding: 8px 12px; border-radius: 10px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 16px; text-align: start; cursor: pointer;
+}
+.bankbtn .chev { margin-inline-start: auto; color: var(--muted); font-size: 14px }
+.bank-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0 }
+.bank-tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; min-block-size: 78px; padding: 8px 4px;
+  border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-size: 13px; line-height: 1.35; text-align: center; cursor: pointer;
+}
+.bank-tile .bk { inline-size: 34px; block-size: 34px; font-size: 17px }
+.bank-tile.on { border-color: var(--paid); box-shadow: inset 0 0 0 1px var(--paid); font-weight: 700 }
+details.more { margin-top: 18px; border-top: 1px solid var(--line) }
+details.more > summary { display: flex; align-items: center; justify-content: space-between; padding: 14px 0; font-size: 15px; font-weight: 700; cursor: pointer; list-style: none }
+details.more > summary::-webkit-details-marker { display: none }
+details.more > summary::after { content: '▾'; color: var(--muted); font-size: 14px; transition: transform .15s }
+details.more[open] > summary::after { transform: rotate(180deg) }
+details.more[open] { padding-block-end: 6px }
+.lr-next { display: block; margin-top: 2px; font-size: 13.5px; font-weight: 600 }
+.past-all { display: flex; gap: 8px; margin: 10px 0 }
+.past-all button { flex: 1; min-block-size: 40px; font-size: 14px }
+.past-list { list-style: none; margin: 0; padding: 0 }
+.past-list li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line) }
+.past-list .pay-what { flex: 1; min-width: 0 }
+.past-list .pay-what small { display: block; margin-top: 2px; font-size: 12.5px; color: var(--muted) }
+.past-list .seg { flex: none; inline-size: 58% }
+.past-list .seg span { padding-inline: 4px; font-size: 13px }
+/* the words under an amount make its column taller; the other column keeps its label on top */
+.split:has(.words) { align-items: start }
+.split:has(.words) > .field > label { flex: 0 0 auto }

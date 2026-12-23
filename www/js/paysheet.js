@@ -4,7 +4,7 @@ import { instalments, pay, unpay, setAmount, categoryOf } from './tracking.js';
 import { parseNumber } from './i18n.js';
 import { dayFromISO, isoFromDay } from './calendars.js';
 import { back, backThen } from './nav.js';
-import { state, actions, esc, field, text, seg, dateField, findC, openSheet, showErrors, CATEGORY_ICON } from './ui.js';
+import { state, actions, esc, field, text, seg, dateField, findC, openSheet, showErrors, catIcon } from './ui.js';
 
 /**
  * @param paying  opened from a "Pay" button: "paid" is preselected
@@ -18,7 +18,7 @@ export function openPayment(id, k, { paying = false, details = false } = {}) {
   const paid = paying || e.state === 'paid';
   const sheet = openSheet(c.name);
   sheet.innerHTML = `<form novalidate>
-    <h2 class="sheet-title">${CATEGORY_ICON[categoryOf(c)]} ${esc(c.name)}</h2>
+    <h2 class="sheet-title">${catIcon(c)} ${esc(c.name)}</h2>
     <p class="hint">${c.once ? '' : `${esc(t.payNo(num(k + 1)))} — `}${esc(t.dueOn(date(e.day, c.calendar)))}</p>
     ${field('due', c.once ? t.amountAny : t.dueAmount, text('due', plain(e.amount)))}
     ${c.once ? '' : `<label class="check"><input type="checkbox" name="onwards"><span>${esc(t.onwards)}</span></label>`}

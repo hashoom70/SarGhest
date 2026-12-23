@@ -90,7 +90,7 @@ test('early payoff days: kept on import, missing reads as 0, junk rejected', () 
   }
 });
 
-test('amount borrowed and its date: kept together, missing reads as null, junk rejected', () => {
+test('amount borrowed and its date: the amount may stand alone, a date needs it, missing reads as null, junk rejected', () => {
   const c0 = parseImport(JSON.stringify(valid())).commitments[0];
   assert.equal(c0.borrowed, null);
   assert.equal(c0.borrowedOn, null);
@@ -100,8 +100,12 @@ test('amount borrowed and its date: kept together, missing reads as null, junk r
   const c = parseImport(JSON.stringify(d)).commitments[0];
   assert.deepEqual([c.borrowed, c.borrowedOn], [5000, first]);
   const dayAfter = new Date(Date.parse(`${first}T00:00:00Z`) + 864e5).toISOString().slice(0, 10);
-  for (const [borrowed, borrowedOn] of [[5000, null], [null, first], [0, first], [-5, first], ['5000', first],
-    [5000, '2024-02-30'], [5000, dayAfter]]) {
+  // The amount may stand alone (1.4.0); a payout date never does.
+  Object.assign(d.commitments[0], { borrowed: 5000, borrowedOn: null });
+  const alone = parseImport(JSON.stringify(d)).commitments[0];
+  assert.deepEqual([alone.borrowed, alone.borrowedOn], [5000, null]);
+  for (const [borrowed, borrowedOn] of [[null, first], [0, first], [-5, first], ['5000', first],
+    [5000, '2024-02-30'], [5000, dayAfter], [0, null], ['5000', null]]) {
     Object.assign(d.commitments[0], { borrowed, borrowedOn });
     assert.throws(() => parseImport(JSON.stringify(d)), /invalid backup/, `${borrowed} ${borrowedOn}`);
   }

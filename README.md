@@ -5,7 +5,10 @@
 ## امکانات
 
 - **تقویم شمسی واقعی**: انتخابگر تاریخ شمسی (بدون تاریخ میلادی)، پیش‌فرض فارسی و شمسی؛ میلادی و قمری هم هست.
-- **دسته‌بندی**: وام و قسط، قبض، بیمه، چک، اشتراک، پرداخت عمومی.
+- **دسته‌بندی**: وام بانکی (با انتخاب بانک از فهرست بانک‌های ایرانی؛ فقط نام و حرف اول، نه لوگو)، بدهی (قسط فروشگاه، قرض و سایر بدهی‌ها)، قبض، بیمه، چک، اشتراک، پرداخت عمومی.
+- **فرم ثبت ساده**: برای وام فقط مبلغ وام، مبلغ قسط، تعداد و **یک تاریخ** (تاریخ اولین قسط) لازم است و هر ماه همان روز یادآوری می‌شود؛ روز ماه جدا ندارد. مبلغ وام و مبلغ قسط هنگام نوشتن **به حروف** هم نوشته می‌شود («پنجاه میلیون تومان»؛ «۵۰/۰۰۰/۰۰۰» هم خوانده می‌شود). سود، تاریخ دریافت متفاوت، تقویم و شیوهٔ شمارش زیر «گزینه‌های بیشتر» است.
+- **اقساط گذشته را می‌پرسد**: اگر اولین قسط گذشته باشد، بعد از ذخیره برای هر قسط گذشته می‌پرسد «پرداخت شد یا نشد» و چیزی را خودش پرداخت‌شده فرض نمی‌کند. جواب‌نداده‌ها در معوق‌ها می‌مانند. با عوض کردن تاریخ اولین قسط، جواب‌ها روی تاریخ خودشان می‌مانند.
+- **«۵ روز مانده»**: کنار هر سررسید و قسط بعدی نوشته می‌شود (امروز، فردا، n روز مانده یا n روز گذشته).
 - **پرداخت یک‌باره** (مثل چک) و **بدون تاریخ پایان** (مثل قبض و اشتراک).
 - **مبلغ متغیر**: مبلغ سررسید هر پرداخت را جدا (یا «از این پرداخت به بعد») عوض کن؛ برای سودی که آخر سال اضافه می‌شود.
 - **مبلغ و تاریخ واقعی هر پرداخت** جدا از وضعیت «پرداخت شد».
@@ -29,8 +32,9 @@ GPL-3.0-only; this project keeps that licence. Changes since: instalment reminde
 tracking, categories, one-off and open-ended payments, variable amounts with actual amount and
 date, per-item reminders (several times before the due date), payment history, notes, a
 Solar Hijri date picker, reports and charts, CSV and PDF export, CSV import, a home screen
-widget, a hidden 4-digit code or pattern lock with fingerprint/face, themes, new name and
-icon, build workflow.
+widget, a hidden 4-digit code or pattern lock with fingerprint/face, a one-date loan form with
+the amount in words, a bank picker and a debts category, questions about past instalments instead
+of assuming them paid, "N days left" on every due date, themes, new name and icon, build workflow.
 
 Bundled: Vazirmatn font (SIL OFL 1.1), jalaali-js (MIT).
 

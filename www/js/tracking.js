@@ -12,8 +12,10 @@
 import { paymentDay, status, ledger, PER_YEAR } from './schedule.js';
 import { dayFromISO } from './calendars.js';
 
-export const CATEGORIES = ['loan', 'bill', 'insurance', 'cheque', 'subscription', 'other'];
+export const CATEGORIES = ['loan', 'debt', 'bill', 'insurance', 'cheque', 'subscription', 'other'];
 export const categoryOf = c => c.category || 'loan';
+/** Bank loans and other debts share what loans have: interest, early payoff, extra repayments. */
+export const isLoanLike = category => category === 'loan' || category === 'debt';
 
 /** Day and scheduled amount of every instalment. */
 function scheduleOf(c) {
@@ -86,6 +88,31 @@ export function tracked(c, todayN) {
 
 export function openItems(c, todayN) {
   return instalments(c, todayN).filter(e => e.state === 'open');
+}
+
+/** Past instalments nobody has answered yet: due before today, neither paid nor marked not paid. */
+export function unanswered(c, todayN) {
+  return instalments(c, todayN).filter(e => e.state === 'open' && !c.marks?.[e.k]);
+}
+
+/**
+ * Answers are filed by instalment number, so when the first date moves they must move with it: each
+ * stays on its own date. `from` is the commitment as it was; `to` is the new one, with `first` and
+ * `total` set, and still holds `from`'s answers. An answer whose date is no longer on the schedule goes.
+ */
+export function rekey(from, to) {
+  if (from.first === to.first) return;
+  const oldFirst = dayFromISO(from.first);
+  let s = null;
+  for (let k = -600; k <= 600 && s === null; k++) if (paymentDay(to, k) === oldFirst) s = k;
+  if (!s) return; // not on the new schedule's dates (or unchanged): leave them be
+  const move = obj => Object.fromEntries(Object.entries(obj || {}).map(([k, v]) => [+k + s, v]).filter(([k]) => k >= 0 && k < to.total));
+  for (const f of ['marks', 'records', 'amounts', 'steps']) if (to[f] && Object.keys(to[f]).length) to[f] = move(to[f]);
+}
+
+/** Answer a due instalment as paid on its due date, with no payment record of its own. */
+export function answerPaid(c, k) {
+  c.marks = { ...c.marks, [k]: 'paid' };
 }
 
 /**

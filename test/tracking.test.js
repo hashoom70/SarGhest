@@ -106,3 +106,31 @@ test('new fields survive backup validation, bad ones are refused', () => {
   assert.throws(() => parseImport(doc({ records: { 1: { amount: 1, on: 'x' } } })));
   assert.throws(() => parseImport(doc({ category: 'zzz' })));
 });
+
+test('rekey: answers stay on their dates when the first date moves', async () => {
+  const { rekey, instalments } = await import('../www/js/tracking.js');
+  const { dayFromISO } = await import('../www/js/calendars.js');
+  const base = { amount: 100, frequency: 'monthly', calendar: 'gregorian', payDay: 15, total: 6, apr: null, settleDays: 0, extra: [], category: 'loan' };
+  const old = { ...base, first: '2026-03-15', marks: { 0: 'paid', 1: 'paid', 2: 'unpaid' }, records: { 1: { amount: 90, on: '2026-04-16' } }, amounts: { 3: 120 }, steps: {} };
+  // The first date moves a month earlier: every answer moves one place on.
+  const earlier = { ...base, first: '2026-02-15', marks: { ...old.marks }, records: { ...old.records }, amounts: { ...old.amounts }, steps: {} };
+  rekey(old, earlier);
+  assert.deepEqual(earlier.marks, { 1: 'paid', 2: 'paid', 3: 'unpaid' });
+  assert.deepEqual(Object.keys(earlier.records), ['2']);
+  assert.deepEqual(earlier.amounts, { 4: 120 });
+  // The instalment of 15 April is still the one marked paid with 90.
+  const at = k => instalments({ ...earlier, askFrom: '2026-02-15' }, dayFromISO('2026-12-01')).find(e => e.k === k);
+  assert.equal(at(2).paidAmount, 90);
+  // A month later: the answer for the dropped instalment goes, the rest move back.
+  const later = { ...base, first: '2026-04-15', marks: { ...old.marks }, records: { ...old.records }, amounts: {}, steps: {} };
+  rekey(old, later);
+  assert.deepEqual(later.marks, { 0: 'paid', 1: 'unpaid' });
+  assert.deepEqual(Object.keys(later.records), ['0']);
+  // Same date, or a date that is not on the new grid: nothing moves.
+  const same = { ...base, first: old.first, marks: { ...old.marks }, records: {}, amounts: {}, steps: {} };
+  rekey(old, same);
+  assert.deepEqual(same.marks, old.marks);
+  const off = { ...base, payDay: 3, first: '2026-02-03', marks: { ...old.marks }, records: {}, amounts: {}, steps: {} };
+  rekey(old, off);
+  assert.deepEqual(off.marks, old.marks);
+});

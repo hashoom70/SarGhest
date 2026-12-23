@@ -90,6 +90,7 @@ function parseCurrency(raw) {
 const CATEGORY = [
   ['insurance', ['بیمه', 'insurance']], ['cheque', ['چک', 'cheque', 'check']],
   ['subscription', ['اشتراک', 'subscription']], ['bill', ['قبض', 'bill', 'utilit']],
+  ['debt', ['بدهی', 'قرض', 'بدهکار', 'debt']],
   ['loan', ['وام', 'قسط', 'loan', 'instal', 'mortgage']],
 ];
 function parseCategory(raw) {

@@ -4,8 +4,8 @@ import { dayFromISO } from './calendars.js';
 import { unpay } from './tracking.js';
 import { paymentLog } from './report.js';
 import { push } from './nav.js';
-import { state, actions, $, esc, curOf, findC, setTitle, CATEGORY_ICON } from './ui.js';
-import { tracked, categoryOf } from './tracking.js';
+import { state, actions, $, esc, curOf, findC, setTitle, catIcon } from './ui.js';
+import { tracked } from './tracking.js';
 
 let id = null;
 let limit = 30;
@@ -23,7 +23,7 @@ export function paymentRow(p, { name = false, deletable = false } = {}) {
     : p.recorded ? '' : t.historyAuto;
   return `<li class="hist">
     <i class="dot${p.recorded ? '' : ' auto'}" aria-hidden="true"></i>
-    <span class="pay-what">${name ? `${CATEGORY_ICON[categoryOf(c)]} ${esc(c.name)} · ` : ''}<b>${date(p.on, c.calendar)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
+    <span class="pay-what">${name ? `${catIcon(c)} ${esc(c.name)} · ` : ''}<b>${date(p.on, c.calendar)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
     <b><bdi>${money(p.amount, cur, true)}</bdi></b>
     ${deletable ? `<button type="button" class="icon pay-del" data-del="${p.kind}:${p.kind === 'extra' ? p.i : p.k}" aria-label="${esc(t.historyDel)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7h14M10 7V5h4v2M7 7l1 12h8l1-12M10 11v5M14 11v5"/></svg></button>` : ''}
   </li>`;
@@ -45,7 +45,7 @@ export function renderHistory() {
   setTitle('history', t.historyTitle);
   const shown = log.slice(0, limit);
   $('historyBody').innerHTML = `
-    <p class="hist-name">${CATEGORY_ICON[categoryOf(c)]} ${esc(c.name)}</p>
+    <p class="hist-name">${catIcon(c)} ${esc(c.name)}</p>
     <div class="hero">
       <div><span>${esc(t.historyTotal)}</span><b><bdi>${money(sum, curOf(c), true)}</bdi></b></div>
       <em>${esc(t.historyCount(num(log.length)))}</em>

@@ -3,6 +3,7 @@
 import { isoFromDay } from './calendars.js';
 import { push } from './nav.js';
 import { OFFSETS } from './remind.js';
+import { bankBadge } from './banks.js';
 
 export const state = { doc: null, I: null, todayN: 0 };
 export const actions = {}; // persist, render, applyPrefs… filled in by app.js
@@ -10,7 +11,22 @@ export const actions = {}; // persist, render, applyPrefs… filled in by app.js
 export const $ = id => document.getElementById(id);
 export const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-export const CATEGORY_ICON = { loan: '🏦', bill: '🧾', insurance: '🛡️', cheque: '📝', subscription: '🔁', other: '📌' };
+export const CATEGORY_ICON = { loan: '🏦', debt: '🤝', bill: '🧾', insurance: '🛡️', cheque: '📝', subscription: '🔁', other: '📌' };
+
+/** How far a day is from today, in words: "today", "5 days left", "3 days ago", "about 3 months left". */
+export function dueIn(day) {
+  const { t, num } = state.I;
+  const d = day - state.todayN;
+  if (d > 60) return t.monthsLeft(num(Math.round(d / 30)));
+  return t.dueIn(d, num(Math.abs(d)));
+}
+
+/** A commitment's mark: its bank's initial when it has one, otherwise its category's icon. */
+export function catIcon(c) {
+  const cat = c.category || 'loan';
+  if (cat === 'loan' && c.bank) return `<span class="bk" aria-hidden="true">${esc(bankBadge(c.bank, state.I.lang))}</span>`;
+  return CATEGORY_ICON[cat];
+}
 
 export const curOf = c => c.currency || state.doc.prefs.currency;
 export const findC = id => state.doc.commitments.find(c => c.id === id);

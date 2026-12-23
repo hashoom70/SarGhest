@@ -114,7 +114,36 @@ const S = {
     settleDaysHint: 'اگه زودتر تسویه کنی، وام‌دهنده چند روز سود اضافه حساب می‌کنه؟ اگه نمی‌دونی ۰ بذار. وام‌های بریتانیا معمولاً ۵۸ روز (۲۸ روز + یک ماه).',
     borrowed: 'مبلغ وام دریافتی',
     borrowedOn: 'تاریخ دریافت وام',
-    borrowedHint: 'اختیاری، برای مبلغ تسویه‌ی دقیق. مبلغ وام از قرارداد، و روزی که به حسابت واریز شد. اگه خالی بمونه، از روی قسط‌ها حساب می‌شه.',
+    borrowedHint: 'اختیاری. کل مبلغی که وام گرفتی؛ در مشخصات وام نشان داده می‌شود.',
+    namePhDebt: 'مثلاً قسط یخچال یا قرض از علی',
+    bankField: 'بانک',
+    bankPick: 'انتخاب بانک',
+    bankSheet: 'بانک وام‌دهنده',
+    bankNone: 'بدون بانک',
+    bankLoanName: b => `وام ${b}`,
+    moreOptions: 'گزینه‌های بیشتر',
+    firstDate: 'تاریخ اولین قسط',
+    repeatHint: {
+      daily: 'هر روز یادآوری می‌شود.',
+      weekly: 'هر هفته در همین روز هفته یادآوری می‌شود.',
+      monthly: 'هر ماه در همین روز یادآوری می‌شود.',
+      yearly: 'هر سال در همین روز یادآوری می‌شود.',
+    },
+    diffBorrowedOn: 'تاریخ دریافت وام با تاریخ اولین قسط فرق دارد',
+    dueIn: (d, n) => (d === 0 ? 'امروز' : d === 1 ? 'فردا' : d > 0 ? `${n} روز مانده` : `${n} روز گذشته`),
+    monthsLeft: n => `حدود ${n} ماه مانده`,
+    nextPay: (d, rel) => `قسط بعدی ${d} · ${rel}`,
+    infoBorrowed: 'مبلغ وام دریافتی',
+    infoBank: 'بانک',
+    pastTitle: 'اقساط گذشته',
+    pastIntro: n => `${n} قسط از تاریخ شروع تا امروز گذشته. هر کدام را پرداخت کرده‌ای؟`,
+    pastYes: 'پرداخت شد',
+    pastNo: 'پرداخت نشد',
+    pastAllPaid: 'همه پرداخت شده',
+    pastNonePaid: 'هیچ‌کدام پرداخت نشده',
+    pastSave: 'ثبت',
+    pastLater: 'بعداً جواب می‌دهم',
+    pastKeep: n => `${n} مورد بی‌جواب می‌ماند و در پرداخت‌های معوق دیده می‌شود.`,
     mode: 'از کجا حساب کنم؟',
     fromStart: 'تاریخ شروع',
     fromRemaining: 'قسط‌های مونده',
@@ -173,7 +202,7 @@ const S = {
     close: 'بستن',
     back: 'برگشت',
     toman: 'تومان',
-    cat: { loan: 'وام و قسط', bill: 'قبض', insurance: 'بیمه', cheque: 'چک', subscription: 'اشتراک', other: 'پرداخت عمومی' },
+    cat: { loan: 'وام بانکی', debt: 'بدهی', bill: 'قبض', insurance: 'بیمه', cheque: 'چک', subscription: 'اشتراک', other: 'پرداخت عمومی' },
     category: 'دسته‌بندی',
     onceLabel: 'یک‌باره',
     endlessLabel: 'بدون پایان',
@@ -445,7 +474,36 @@ const S = {
     settleDaysHint: 'Extra days of interest the lender counts if you pay off early. 0 if unsure. UK loans: usually 58 (28 days + 1 month).',
     borrowed: 'Amount borrowed',
     borrowedOn: 'Date you received it',
-    borrowedHint: 'Optional, for an exact payoff amount: the loan amount from your agreement and the day it reached your account. Left empty, it is worked out from the payments.',
+    borrowedHint: 'Optional. The total you borrowed; shown on the loan’s page.',
+    namePhDebt: 'e.g. Fridge instalments or money owed to Ali',
+    bankField: 'Bank',
+    bankPick: 'Choose a bank',
+    bankSheet: 'Lending bank',
+    bankNone: 'No bank',
+    bankLoanName: b => `${b} loan`,
+    moreOptions: 'More options',
+    firstDate: 'First payment date',
+    repeatHint: {
+      daily: 'You are reminded every day.',
+      weekly: 'You are reminded on the same weekday every week.',
+      monthly: 'You are reminded on the same day every month.',
+      yearly: 'You are reminded on the same date every year.',
+    },
+    diffBorrowedOn: 'The loan was paid out on a different date',
+    dueIn: (d, n) => (d === 0 ? 'today' : d === 1 ? 'tomorrow' : d > 0 ? `${n} days left` : `${n} ${d === -1 ? 'day' : 'days'} ago`),
+    monthsLeft: n => `about ${n} months left`,
+    nextPay: (d, rel) => `Next ${d} · ${rel}`,
+    infoBorrowed: 'Amount borrowed',
+    infoBank: 'Bank',
+    pastTitle: 'Past payments',
+    pastIntro: n => `${n} payments fall between the start date and today. Did you pay each one?`,
+    pastYes: 'Paid',
+    pastNo: 'Not paid',
+    pastAllPaid: 'All paid',
+    pastNonePaid: 'None paid',
+    pastSave: 'Save',
+    pastLater: 'Answer later',
+    pastKeep: n => `${n} left unanswered will show as overdue.`,
     mode: 'Count from',
     fromStart: 'Start date',
     fromRemaining: 'Payments left',
@@ -504,7 +562,7 @@ const S = {
     close: 'Close',
     back: 'Back',
     toman: 'Toman',
-    cat: { loan: 'Loans', bill: 'Bills', insurance: 'Insurance', cheque: 'Cheques', subscription: 'Subscriptions', other: 'Other payments' },
+    cat: { loan: 'Bank loans', debt: 'Debts', bill: 'Bills', insurance: 'Insurance', cheque: 'Cheques', subscription: 'Subscriptions', other: 'Other payments' },
     category: 'Category',
     onceLabel: 'One-off',
     endlessLabel: 'No end date',
@@ -761,12 +819,14 @@ export function currencies() {
 
 /** Parse user input with Persian or Arabic-Indic digits and either decimal mark. */
 export function parseNumber(s) {
-  const str = String(s ?? '')
+  let str = String(s ?? '')
     .replace(/[۰-۹]/g, d => d.charCodeAt(0) - 0x06f0)
     .replace(/[٠-٩]/g, d => d.charCodeAt(0) - 0x0660)
     .replace(/[٫]/g, '.')
     .replace(/[٬,\s]/g, '')
     .trim();
+  // "۵۰/۰۰۰/۰۰۰" and "50.000.000" are how many people group thousands by hand.
+  if (/^\d{1,3}(\/\d{3})+$/.test(str) || /^\d{1,3}(\.\d{3}){2,}$/.test(str)) str = str.replace(/[/.]/g, '');
   if (str === '' || !/^-?\d*\.?\d+$|^-?\d+\.$/.test(str)) return str === '' ? null : NaN;
   return Number(str);
 }

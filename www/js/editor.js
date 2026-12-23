@@ -3,12 +3,15 @@
 import { CALENDARS, dayFromISO, isoFromDay, weekday } from './calendars.js';
 import { status, firstFromStart, firstFromRemaining } from './schedule.js';
 import { currencies, parseNumber } from './i18n.js';
-import { CATEGORIES, categoryOf } from './tracking.js';
-import { push, back } from './nav.js';
+import { CATEGORIES, categoryOf, isLoanLike, unanswered, rekey } from './tracking.js';
+import { push, back, backThen } from './nav.js';
 import { YEAR_RANGE } from './datepicker.js';
-import { state, actions, $, esc, field, text, seg, select, dateField, findC, setTitle, showErrors, remindControls, readRemind, CATEGORY_ICON } from './ui.js';
+import { state, actions, $, esc, field, text, seg, select, dateField, findC, setTitle, showErrors, remindControls, readRemind, openSheet, CATEGORY_ICON } from './ui.js';
 import { detailsId } from './details.js';
 import { remindOf, defaultsOf } from './remind.js';
+import { numberWords } from './words.js';
+import { BANKS, OTHER_BANK, bankLabel, bankShort, bankBadge } from './banks.js';
+import { openPast } from './pastpay.js';
 
 const CAL_ORDER = ['jalali', 'gregorian', 'hijri'];
 const FREQ = ['once', 'daily', 'weekly', 'monthly', 'yearly']; // 'once' is stored as a one-instalment monthly
@@ -16,7 +19,7 @@ const FREQ = ['once', 'daily', 'weekly', 'monthly', 'yearly']; // 'once' is stor
 export const ENDLESS_TOTAL = { daily: 3650, weekly: 2600, monthly: 600, yearly: 100 };
 // What a new commitment of each category usually looks like: [frequency, no end date]
 const PRESET = {
-  loan: ['monthly', false], bill: ['monthly', true], insurance: ['yearly', false],
+  loan: ['monthly', false], debt: ['monthly', false], bill: ['monthly', true], insurance: ['yearly', false],
   cheque: ['once', false], subscription: ['monthly', true], other: ['once', false],
 };
 
@@ -53,13 +56,20 @@ export function openEditor(id, under = false) {
       remaining: finite ? status({ ...c, extra: [] }, todayN).remaining : '',
       payDay: c.payDay,
       remind: remindOf(c, state.doc.prefs), note: c.note || '',
+      bank: c.bank || null,
+      // A payout date is only kept when one was given; it follows the first payment until it is picked by hand.
+      diffDate: !!c.borrowedOn, borrowedFollow: !c.borrowedOn || c.borrowedOn === c.first,
     };
+    // Open the extra options when something in them is in use.
+    draft.more = draft.mode === 'remaining' || !!(c.apr || c.settleDays || c.borrowedOn || c.calendar !== state.doc.prefs.displayCalendar
+      || (isLoanLike(draft.category) && (c.frequency !== 'monthly' || c.once || c.endless)));
   } else {
     draft = {
       id: null, name: '', amount: '', currency: null, calendar: cal, category: 'loan',
       frequency: 'monthly', endless: false, total: '', apr: '', settleDays: 0, borrowed: '', borrowedN: null,
       mode: 'start', remaining: '', startN: todayN, payDay: p.d,
       remind: defaultsOf(state.doc.prefs), note: '',
+      bank: null, diffDate: false, borrowedFollow: true, more: false,
     };
   }
   const own = draft.frequency;
@@ -71,8 +81,20 @@ export function openEditor(id, under = false) {
   push($('editor'), c ? null : $('editForm').elements.name);
 }
 
+/** The amount typed in `name`, in words and the currency's name, under the field. */
+function showWords() {
+  const f = $('editForm').elements;
+  const { lang, currencyName } = state.I;
+  const code = f.currency?.value || state.doc.prefs.currency;
+  for (const el of $('editForm').querySelectorAll('[data-words]')) {
+    const v = parseNumber(f[el.dataset.words]?.value);
+    const w = typeof v === 'number' && !Number.isNaN(v) ? numberWords(v, lang) : '';
+    el.textContent = w ? `${w} ${currencyName(code)}` : '';
+  }
+}
+
 function renderEditor(errors = {}) {
-  const { t, plain, num, monthNames, weekdays } = state.I;
+  const { t, lang, plain, num, monthNames, weekdays } = state.I;
   const d = draft;
   const C = CALENDARS[d.calendar];
   const months = monthNames(d.calendar).map((n, i) => [i + 1, n]);
@@ -81,7 +103,9 @@ function renderEditor(errors = {}) {
   const n = v => (v === '' || v == null || Number.isNaN(v) ? v ?? '' : typeof v === 'number' ? plain(v) : v);
   const once = d.frequency === 'once';
   const endless = !once && d.endless;
-  const loan = d.category === 'loan';
+  const finite = !once && !endless;
+  const lender = isLoanLike(d.category);   // bank loans and other debts
+  const loan = lender && finite;           // what has a total, interest and a payout
 
   const payDay = {
     once: '',
@@ -93,41 +117,57 @@ function renderEditor(errors = {}) {
   const freq = field('frequency', t.frequency, select('frequency', FREQ.map(f => [f, t.freq[f]]), d.frequency));
   const startDate = (label, hint) => field('start', label, dateField('start', d.startN, d.calendar,
     { min: C.fromParts(yLo, 1, 1), max: C.fromParts(yHi, 12, 1) }), hint);
+  const moneyField = (name, label, value, hint) =>
+    field(name, label, `${text(name, value)}<small class="words" data-words="${name}" aria-live="polite"></small>`, hint);
 
+  // One date does it: the pay day of every period is that date's day, so there is no pay-day field,
+  // except when counting from the payments left, where there is no date to take it from.
   let when;
   if (once) when = startDate(t.dueDateField);
-  else if (endless) when = startDate(t.startDate, t.startHint);
+  else if (endless) when = startDate(t.startDate, t.repeatHint[d.frequency]);
   else {
-    const from = d.mode === 'start'
-      ? startDate(t.startDate, t.startHint)
-      : field('remaining', t.remaining, text('remaining', n(d.remaining), 'num', 'numeric'), t.remainingHint);
-    when = `${field('mode', t.mode, seg('mode', [['start', t.fromStart], ['remaining', t.fromRemaining]], d.mode))}
-      <div class="split">${field('total', t.total, text('total', n(d.total), 'num', 'numeric'))}${from}</div>`;
+    const total = field('total', t.total, text('total', n(d.total), 'num', 'numeric'));
+    when = d.mode === 'start'
+      ? `<div class="split">${total}${startDate(t.firstDate, t.repeatHint[d.frequency])}</div>`
+      : `<div class="split">${total}${field('remaining', t.remaining, text('remaining', n(d.remaining), 'num', 'numeric'), t.remainingHint)}</div>${payDay}`;
   }
+
+  const bank = d.category === 'loan'
+    ? field('bank', t.bankField, `<button type="button" class="bankbtn" data-bank>${
+      d.bank ? `<span class="bk" aria-hidden="true">${esc(bankBadge(d.bank, lang))}</span><span>${esc(bankLabel(d.bank, lang))}</span>` : `<span>${esc(t.bankPick)}</span>`
+    }<span class="chev" aria-hidden="true">▾</span></button>`)
+    : '';
+  const endlessBox = `<label class="check"><input type="checkbox" name="endless"${d.endless ? ' checked' : ''}><span>${esc(t.noEnd)}</span></label>`;
+  const more = [
+    field('calendar', t.calendar, seg('calendar', CAL_ORDER.map(c => [c, t.cal[c]]), d.calendar), d.calendar === 'hijri' ? t.hijriHint : ''),
+    lender ? freq : '',
+    lender && !once ? endlessBox : '',
+    finite ? field('mode', t.mode, seg('mode', [['start', t.fromStart], ['remaining', t.fromRemaining]], d.mode)) : '',
+    loan ? `<h3 class="form-group">${esc(t.interestGroup)}</h3>
+      <div class="split">
+        ${field('apr', t.aprField, text('apr', n(d.apr)), t.aprHint)}
+        ${field('settleDays', t.settleDays, text('settleDays', n(d.settleDays), 'num', 'numeric'), t.settleDaysHint)}
+      </div>
+      <label class="check"><input type="checkbox" name="diffDate"${d.diffDate ? ' checked' : ''}><span>${esc(t.diffBorrowedOn)}</span></label>
+      ${d.diffDate ? field('borrowedOn', t.borrowedOn, dateField('borrowedOn', d.borrowedN, d.calendar, d.startN == null ? {} : { max: d.startN })) : ''}` : '',
+  ].join('');
 
   setTitle('editor', d.id ? t.editTitle : t.newTitle);
   $('editForm').innerHTML = `
     <div class="field" data-field="category"><label>${esc(t.category)}</label>
       <div class="chips" role="radiogroup">${CATEGORIES.map(c => `<label class="chip"><input type="radio" name="category" value="${c}"${c === d.category ? ' checked' : ''}><span>${CATEGORY_ICON[c]} ${esc(t.cat[c])}</span></label>`).join('')}</div>
     </div>
-    ${field('name', t.name, `<input type="text" name="name" value="${esc(d.name)}" placeholder="${esc(t.namePh)}" autocomplete="off">`)}
+    ${bank}
+    ${field('name', t.name, `<input type="text" name="name" value="${esc(d.name)}" placeholder="${esc(d.category === 'debt' ? t.namePhDebt : t.namePh)}" autocomplete="off">`)}
+    ${loan ? moneyField('borrowed', t.borrowed, n(d.borrowed), t.borrowedHint) : ''}
     <div class="split">
-      ${field('amount', once ? t.amountAny : loan ? t.amount : t.amountEach, text('amount', n(d.amount)), once ? '' : t.variableHint)}
+      ${moneyField('amount', once ? t.amountAny : lender ? t.amount : t.amountEach, n(d.amount), once ? '' : t.variableHint)}
       ${field('currency', t.currency, `<select name="currency">${currencyOptions(d.currency, true)}</select>`)}
     </div>
-    ${d.frequency === 'weekly' || d.frequency === 'monthly' ? `<div class="split">${freq}${payDay}</div>` : freq + payDay}
-    ${once ? '' : `<label class="check"><input type="checkbox" name="endless"${d.endless ? ' checked' : ''}><span>${esc(t.noEnd)}</span></label>`}
+    ${lender ? '' : freq}
+    ${lender || once ? '' : endlessBox}
     ${when}
-    ${field('calendar', t.calendar, seg('calendar', CAL_ORDER.map(c => [c, t.cal[c]]), d.calendar), d.calendar === 'hijri' ? t.hijriHint : '')}
-    ${loan && !once && !endless ? `<h3 class="form-group">${esc(t.interestGroup)}</h3>
-    <div class="split">
-      ${field('apr', t.aprField, text('apr', n(d.apr)), t.aprHint)}
-      ${field('settleDays', t.settleDays, text('settleDays', n(d.settleDays), 'num', 'numeric'), t.settleDaysHint)}
-    </div>
-    <div class="split">
-      ${field('borrowed', t.borrowed, text('borrowed', n(d.borrowed)), t.borrowedHint)}
-      ${field('borrowedOn', t.borrowedOn, dateField('borrowedOn', d.borrowedN, d.calendar, { max: state.todayN }))}
-    </div>` : ''}
+    <details class="more"${d.more ? ' open' : ''}><summary>${esc(t.moreOptions)}</summary>${more}</details>
     <h3 class="form-group">${esc(t.remindersTitle)}</h3>
     ${remindControls(d.remind)}
     <h3 class="form-group">${esc(t.moreTitle)}</h3>
@@ -137,6 +177,7 @@ function renderEditor(errors = {}) {
       ${d.id ? `<button type="button" class="danger" data-act="delete">${t.del}</button>` : `<button type="button" class="secondary" data-back>${t.cancel}</button>`}
     </div>`;
   showErrors($('editForm'), errors);
+  showWords();
 }
 
 /** Read the form back into `draft` (raw where unparseable, so it re-renders as typed). */
@@ -149,12 +190,15 @@ function collect() {
   d.amount = numOr(val('amount'));
   d.currency = val('currency') || null;
   if (f.total) d.total = numOr(val('total'));
+  if (f.borrowed) d.borrowed = numOr(val('borrowed'));
   if (f.apr) {
     d.apr = numOr(val('apr'));
     d.settleDays = numOr(val('settleDays'));
-    d.borrowed = numOr(val('borrowed'));
-    d.borrowedN = val('borrowedOn') ? dayFromISO(val('borrowedOn')) : null;
+    d.diffDate = f.diffDate.checked;
   }
+  if (f.borrowedOn) d.borrowedN = val('borrowedOn') ? dayFromISO(val('borrowedOn')) : null;
+  const more = $('editForm').querySelector('details.more');
+  if (more) d.more = more.open;
   if (f.endless) d.endless = f.endless.checked;
   if (f.wd) d.wd = +val('wd');
   if (f.md) d.md = numOr(val('md'));
@@ -193,18 +237,18 @@ function validateDraft() {
     if (d.remaining === '') e.remaining = t.err.required;
     else if (!isInt(d.remaining, 0, top)) e.remaining = t.err.range(num(0), num(top));
   }
-  if (d.category !== 'loan') return e;
+  if (!isLoanLike(d.category)) return e;
   if (d.apr !== '' && !(d.apr >= 0 && d.apr < 1000)) e.apr = t.err.nonneg;
   if (d.settleDays !== '' && !isInt(d.settleDays, 0, 365)) e.settleDays = t.err.range(num(0), num(365));
   if (d.borrowed !== '' && !(d.borrowed > 0)) e.borrowed = t.err.positive;
-  if (d.borrowed !== '' && d.borrowedN == null) e.borrowedOn = t.err.required;
-  else if (d.borrowed === '' && d.borrowedN != null) e.borrowed = t.err.required;
+  if (d.diffDate && d.borrowed === '') e.borrowed = t.err.required;
+  if (d.diffDate && d.borrowedN == null) e.borrowedOn = t.err.required;
   return e;
 }
 
 function onChange(e) {
   const { name } = e.target;
-  if (!['category', 'frequency', 'calendar', 'mode', 'endless', 'start', 'borrowedOn'].includes(name)) return;
+  if (!['category', 'frequency', 'calendar', 'mode', 'endless', 'start', 'diffDate', 'borrowedOn'].includes(name)) return;
   const prevCal = draft.calendar;
   collect();
   const d = draft;
@@ -217,6 +261,12 @@ function onChange(e) {
     if (prevCal !== d.calendar) payDayFrom(d);
   } else if (name === 'start') {
     payDayFrom(d);
+    if (d.diffDate && d.borrowedFollow) d.borrowedN = d.startN;
+  } else if (name === 'diffDate') {
+    // The payout date starts out as the first payment's date.
+    if (d.diffDate && (d.borrowedFollow || d.borrowedN == null)) { d.borrowedN = d.startN ?? state.todayN; d.borrowedFollow = true; }
+  } else if (name === 'borrowedOn') {
+    d.borrowedFollow = false;
   } else if (name === 'frequency' || name === 'mode') {
     d[name] = e.target.value;
   }
@@ -235,7 +285,7 @@ function onSubmit(e) {
   const endless = !once && d.endless;
   const finite = !once && !endless;
   const frequency = once ? 'monthly' : d.frequency;
-  const loan = d.category === 'loan' && finite;
+  const loan = isLoanLike(d.category) && finite;
   const mode = finite ? d.mode : 'start';
   const payDay = once ? CALENDARS[d.calendar].toParts(d.startN).d : { daily: null, weekly: d.wd, monthly: d.md, yearly: d.yd }[frequency];
   const c = {
@@ -248,12 +298,14 @@ function onSubmit(e) {
     payDay,
     total: once ? 1 : endless ? ENDLESS_TOTAL[frequency] : d.total,
     category: d.category,
+    ...(d.category === 'loan' && d.bank ? { bank: d.bank } : {}),
     ...(endless ? { endless: true } : {}),
     ...(once ? { once: true } : {}),
     apr: loan && d.apr ? d.apr : null,
     settleDays: loan ? d.settleDays || 0 : 0,
     borrowed: loan && d.borrowed !== '' ? d.borrowed : null,
-    borrowedOn: loan && d.borrowedN != null ? isoFromDay(d.borrowedN) : null,
+    // The amount borrowed stands on its own; a payout date is kept only when it was asked for.
+    borrowedOn: loan && d.borrowed !== '' && d.diffDate && d.borrowedN != null ? isoFromDay(d.borrowedN) : null,
     countFrom: mode,
     extra: loan ? old?.extra || [] : [],
     marks: old?.marks || {},
@@ -263,11 +315,15 @@ function onSubmit(e) {
     steps: old && old.amount === d.amount ? old.steps || {} : {},
     remind: d.remind,
     ...(d.note.trim() ? { note: d.note.trim() } : {}),
-    // "Payments left" already counts today's as made, so asking starts tomorrow.
-    askFrom: old?.askFrom || isoFromDay(todayN + (mode === 'remaining' ? 1 : 0)),
   };
   c.first = once ? isoFromDay(d.startN)
     : mode === 'start' ? firstFromStart(c, isoFromDay(d.startN)) : firstFromRemaining(c, d.remaining, todayN);
+  // Instalments before `askFrom` that nobody answered count as paid. "Payments left" already counts
+  // today's as made, so asking starts tomorrow. A schedule counted from its start date asks about
+  // every one of its past instalments instead of assuming they were paid.
+  if (old && !once) rekey(old, c); // answers stay on their dates when the first date moves
+  const askDay = mode === 'remaining' ? todayN + 1 : finite ? Math.min(dayFromISO(c.first), todayN) : todayN;
+  c.askFrom = old?.askFrom ? (finite && mode === 'start' && isoFromDay(askDay) < old.askFrom ? isoFromDay(askDay) : old.askFrom) : isoFromDay(askDay);
   // A one-off is something still to pay, even when its date has passed.
   if (once && c.first < c.askFrom) c.askFrom = c.first;
   // Known only once the first payment is: import rejects a payout after it, so the editor must too.
@@ -275,11 +331,36 @@ function onSubmit(e) {
     renderEditor({ borrowedOn: state.I.t.err.afterFirst });
     return;
   }
+  const before = old ? unanswered(old, todayN).filter(x => x.day < todayN).length : 0;
   const i = state.doc.commitments.findIndex(x => x.id === c.id);
   if (i >= 0) state.doc.commitments[i] = c; else state.doc.commitments.push(c);
   actions.persist();
   actions.render(); // also refreshes the details page underneath, which Back returns to
-  back();
+  // Past instalments with no answer yet are asked about now, rather than assumed paid.
+  if (unanswered(c, todayN).filter(x => x.day < todayN).length > before) backThen(() => openPast(c.id));
+  else back();
+}
+
+/** The bank picker: a plain tile per bank (its initial, never its logo). */
+function openBankPicker() {
+  collect();
+  const { t, lang } = state.I;
+  const sheet = openSheet(t.bankSheet);
+  const tile = (id, label, badge) => `<button type="button" class="bank-tile${draft.bank === id ? ' on' : ''}" data-id="${esc(id ?? '')}"><span class="bk" aria-hidden="true">${esc(badge)}</span><span>${esc(label)}</span></button>`;
+  sheet.innerHTML = `<h2 class="sheet-title">${esc(t.bankSheet)}</h2>
+    <div class="bank-grid">${BANKS.map(b => tile(b[0], bankShort(b[0], lang), bankBadge(b[0], lang))).join('')}${tile(OTHER_BANK, bankShort(OTHER_BANK, lang), bankBadge(OTHER_BANK, lang))}</div>
+    <button type="button" class="linkish" data-id="">${esc(t.bankNone)}</button>`;
+  sheet.addEventListener('click', e => {
+    const b = e.target.closest('[data-id]');
+    if (!b) return;
+    const prev = draft.bank;
+    draft.bank = b.dataset.id || null;
+    // A name that was never typed, or is still the previous bank's, follows the choice.
+    const auto = id => (id ? t.bankLoanName(bankLabel(id, lang)) : '');
+    if (!draft.name.trim() || draft.name === auto(prev)) draft.name = auto(draft.bank);
+    back();
+    renderEditor();
+  });
 }
 
 // --- extra repayment (#75) ------------------------------------------------------
@@ -334,8 +415,10 @@ export function initEditor() {
   const form = $('editForm');
   form.addEventListener('change', onChange);
   form.addEventListener('submit', onSubmit);
+  form.addEventListener('input', e => { if (['amount', 'borrowed'].includes(e.target.name)) showWords(); });
+  form.addEventListener('change', e => { if (e.target.name === 'currency') showWords(); });
   form.addEventListener('click', e => {
-
+    if (e.target.closest('[data-bank]')) { openBankPicker(); return; }
     if (e.target.closest('[data-act=delete]') && confirm(state.I.t.confirmDelete(draft.name))) {
       state.doc.commitments = state.doc.commitments.filter(c => c.id !== draft.id);
       actions.persist();

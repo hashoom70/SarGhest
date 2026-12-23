@@ -2,9 +2,10 @@
 
 import { status, payoff } from './schedule.js';
 import { dayFromISO } from './calendars.js';
-import { tracked, categoryOf } from './tracking.js';
+import { tracked, categoryOf, isLoanLike } from './tracking.js';
+import { bankLabel } from './banks.js';
 import { push } from './nav.js';
-import { state, actions, $, esc, curOf, findC, setTitle, CATEGORY_ICON } from './ui.js';
+import { state, actions, $, esc, curOf, findC, setTitle, dueIn, catIcon } from './ui.js';
 import { openPayment } from './paysheet.js';
 import { view } from './home.js';
 import { openHistory } from './history.js';
@@ -35,12 +36,12 @@ export function renderDetails() {
   const category = categoryOf(c);
   const finite = !c.endless && !c.once;
   setTitle('details', c.name);
-  $('repayBtn').hidden = !(category === 'loan' && finite && !status(c, state.todayN).done);
+  $('repayBtn').hidden = !(isLoanLike(category) && finite && !status(c, state.todayN).done);
 
   const hot = c.apr && c.apr === view.hottest && !s.done;
-  const badges = [`${CATEGORY_ICON[category]} ${t.cat[category]}`, c.once ? t.onceLabel : c.endless ? t.endlessLabel : null]
+  const badges = [`${catIcon(c)} ${t.cat[category]}`, c.once ? t.onceLabel : c.endless ? t.endlessLabel : null]
     .filter(Boolean).join(' · ');
-  const rate = c.apr ? t.apr(num(c.apr, 2)) + (hot ? t.hottest : '') : category === 'loan' && finite ? t.noInterest : '';
+  const rate = c.apr ? t.apr(num(c.apr, 2)) + (hot ? t.hottest : '') : isLoanLike(category) && finite ? t.noInterest : '';
 
   const recordedCount = paymentLog(c, state.todayN).filter(p => p.recorded).length;
   const firstFuture = s.all.find(e => e.state === 'future')?.k;
@@ -56,7 +57,7 @@ export function renderDetails() {
       ${c.apr ? `<div><b>${money(s.principal, cur, true)}</b>${t.principalLeft}</div>
       <div><b>${money(s.interest, cur)}</b>${t.interestLeft}</div>` : ''}
     </div>
-    <div class="last">${t.next}: <b>${s.next != null ? date(s.next, c.calendar) : s.done ? t.finished : '—'}</b></div>
+    <div class="last">${t.next}: <b>${s.next != null ? `${date(s.next, c.calendar)} · ${dueIn(s.next)}` : s.done ? t.finished : '—'}</b></div>
     <div class="last">${t.lastPaid}: <b>${s.lastPaid != null ? date(s.lastPaid, c.calendar) : t.nonePaid}</b></div>
     ${po ? `<div class="last">${t.payoffNow}: <b><bdi>${money(po.amount + s.overdue, cur, true)}</bdi></b>${
       po.saved > 0.005 ? `<small class="sub">${t.payoffSaves(`<bdi>${money(po.saved, cur, true)}</bdi>`)}</small>` : ''}</div>` : ''}`;
@@ -67,6 +68,8 @@ export function renderDetails() {
     [t.paidCountLabel, num(s.paid)],
     [t.paidSum, money(s.paidTotal, cur, true)],
   ] : [
+    ...(c.bank ? [[t.infoBank, bankLabel(c.bank, state.I.lang)]] : []),
+    ...(c.borrowed ? [[t.infoBorrowed, money(c.borrowed, cur, true)]] : []),
     [t.infoCount, num(s.total)],
     [t.infoFirst, date(s.firstDay, c.calendar)],
     [t.infoLast, date(s.end, c.calendar)],
@@ -83,7 +86,7 @@ export function renderDetails() {
     <button type="button" class="secondary wide" data-act="history">${esc(t.historyBtn(recordedCount ? num(recordedCount) : ''))}</button>
     ${renderOpen(c, cur, s)}
     ${nums}
-    ${info.length ? `<h3 class="form-group">${category === 'loan' && finite ? t.infoTitle : t.infoGeneral}</h3>
+    ${info.length ? `<h3 class="form-group">${isLoanLike(category) && finite ? t.infoTitle : t.infoGeneral}</h3>
     <dl class="info-list">${info.map(([k, v]) => `<div><dt>${k}</dt><dd><bdi>${v}</bdi></dd></div>`).join('')}</dl>` : ''}
     ${renderSchedule(c, cur, s)}
     ${renderExtras(c, cur)}`;

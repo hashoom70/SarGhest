@@ -7,6 +7,7 @@
 
 import { FREQUENCIES } from './schedule.js';
 import { CATEGORIES } from './tracking.js';
+import { cleanBank } from './banks.js';
 import { CALENDARS, dayFromISO, isoFromDay } from './calendars.js';
 import { LANGS } from './i18n.js';
 import { cleanDays, MAX_OFFSETS } from './remind.js';
@@ -155,9 +156,11 @@ function validate(doc) {
     // loan's: editing the loan can move its first payment, and a failed check here loses all stored data.
     if (c.extra != null && (!Array.isArray(c.extra) || c.extra.some(e => !e || !isISO(e.on)
       || typeof e.amount !== 'number' || !(e.amount > 0) || !isFinite(e.amount) || !['term', 'payment'].includes(e.effect)))) bad('extra');
-    // Both or neither: payoff() uses them only as a pair, and the payout can't follow the first payment.
-    if ((c.borrowed ?? null) !== null || (c.borrowedOn ?? null) !== null) {
-      if (typeof c.borrowed !== 'number' || !(c.borrowed > 0) || !isFinite(c.borrowed)) bad('borrowed');
+    // The amount borrowed may stand alone (shown on the loan's page); a payout date needs it, and
+    // payoff() uses them only as a pair. The payout can't follow the first payment.
+    if ((c.borrowed ?? null) !== null && (typeof c.borrowed !== 'number' || !(c.borrowed > 0) || !isFinite(c.borrowed))) bad('borrowed');
+    if ((c.borrowedOn ?? null) !== null) {
+      if ((c.borrowed ?? null) === null) bad('borrowed');
       if (!isISO(c.borrowedOn) || c.borrowedOn > c.first) bad('borrowedOn');
     }
     // Reminder answers: shape only (a failed check here would load the app empty).
@@ -172,7 +175,7 @@ function validate(doc) {
     if (c.note != null && !(typeof c.note === 'string' && c.note.length <= MAX_NOTE)) bad('note');
     return {
       ...(c.askFrom ? { askFrom: c.askFrom } : {}), ...(c.marks ? { marks: { ...c.marks } } : {}),
-      ...(c.category ? { category: c.category } : {}), ...(c.endless ? { endless: true } : {}),
+      ...(c.category ? { category: c.category } : {}), ...(cleanBank(c.bank) ? { bank: cleanBank(c.bank) } : {}), ...(c.endless ? { endless: true } : {}),
       ...(c.once ? { once: true } : {}),
       ...(c.amounts ? { amounts: { ...c.amounts } } : {}), ...(c.steps ? { steps: { ...c.steps } } : {}),
       ...(c.records ? { records: Object.fromEntries(Object.entries(c.records).map(([k, r]) => [k, { amount: r.amount, on: r.on, ...(r.at ? { at: r.at } : {}) }])) } : {}),
