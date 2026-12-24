@@ -1,0 +1,51 @@
+
+name: Fix Bank Logo Extensions
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  rename:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rename APG files to SVG
+        shell: bash
+        run: |
+          set -e
+          count=0
+
+          while IFS= read -r -d '' file; do
+            if ! grep -Eiq '<svg([[:space:]>])' "$file"; then
+              echo "Not a valid SVG: $file"
+              exit 1
+            fi
+
+            new="${file%.*}.svg"
+
+            if [ -e "$new" ]; then
+              echo "Target already exists: $new"
+              exit 1
+            fi
+
+            git mv "$file" "$new"
+            count=$((count + 1))
+          done < <(find www/banks -type f -iname '*.apg' -print0)
+
+          echo "Renamed $count files."
+
+          if [ "$count" -eq 0 ]; then
+            echo "No APG files found."
+            exit 1
+          fi
+
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Fix bank logo file extensions"
+          git push
