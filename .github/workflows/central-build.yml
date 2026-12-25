@@ -1,0 +1,54 @@
+# Uses the shared builder in hashoom70/android-build-tools (pinned by commit).
+name: Central build
+
+on:
+  push:
+    branches: [ci/central-test]
+  workflow_dispatch:
+    inputs:
+      build-type:
+        type: choice
+        options: [debug, release]
+        default: debug
+      outputs:
+        type: choice
+        options: [apk, aab, both]
+        default: apk
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    uses: hashoom70/android-build-tools/.github/workflows/android.yml@5aca6993f99ddc0cd799d0f298d53f3a31995cb7
+    with:
+      build-type: ${{ inputs.build-type || 'debug' }}
+      outputs: ${{ inputs.outputs || 'apk' }}
+      test-command: npm test
+      post-build: for f in "$OUT_DIR"/*.apk; do bash scripts/check-apk.sh "$f"; done
+    secrets:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+  testkey:
+    runs-on: ubuntu-latest
+    outputs:
+      ks: ${{ steps.k.outputs.ks }}
+    steps:
+      - id: k
+        run: |
+          keytool -genkeypair -keystore t.jks -storepass throwaway123 -keypass throwaway123 -alias t -keyalg RSA -keysize 2048 -validity 1 -dname CN=Throwaway
+          echo "ks=$(base64 -w0 t.jks)" >> "$GITHUB_OUTPUT"
+  release-signed:
+    needs: testkey
+    uses: hashoom70/android-build-tools/.github/workflows/android.yml@5aca6993f99ddc0cd799d0f298d53f3a31995cb7
+    with: { build-type: release, outputs: both, artifact-name: signed-test, retention-days: 1 }
+    secrets:
+      KEYSTORE_BASE64: ${{ needs.testkey.outputs.ks }}
+      KEYSTORE_PASSWORD: throwaway123
+      KEY_ALIAS: t
+  release-nokey:
+    uses: hashoom70/android-build-tools/.github/workflows/android.yml@5aca6993f99ddc0cd799d0f298d53f3a31995cb7
+    with: { build-type: release, artifact-name: nokey-test, retention-days: 1 }
