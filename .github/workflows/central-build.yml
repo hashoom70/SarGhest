@@ -1,0 +1,31 @@
+# Uses the shared builder in hashoom70/android-build-tools (pinned by commit).
+name: Central build
+
+on:
+  workflow_dispatch:
+    inputs:
+      build-type:
+        type: choice
+        options: [debug, release]
+        default: debug
+      outputs:
+        type: choice
+        options: [apk, aab, both]
+        default: apk
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    uses: hashoom70/android-build-tools/.github/workflows/android.yml@33f8c4f9a8ed54e040bf77095c1f68418fe7e53e
+    with:
+      build-type: ${{ inputs.build-type || 'debug' }}
+      outputs: ${{ inputs.outputs || 'apk' }}
+      test-command: npm test
+      post-build: for f in "$OUT_DIR"/*.apk; do bash scripts/check-apk.sh "$f"; done
+    secrets:
+      KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
