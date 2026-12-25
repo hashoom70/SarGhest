@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   android:
-    uses: hashoom70/android-build-tools/.github/workflows/android.yml@5aca6993f99ddc0cd799d0f298d53f3a31995cb7
+    uses: hashoom70/android-build-tools/.github/workflows/android.yml@33f8c4f9a8ed54e040bf77095c1f68418fe7e53e
     with:
       build-type: ${{ inputs.build-type || 'debug' }}
       outputs: ${{ inputs.outputs || 'apk' }}
@@ -43,12 +43,12 @@ jobs:
           echo "ks=$(base64 -w0 t.jks)" >> "$GITHUB_OUTPUT"
   release-signed:
     needs: testkey
-    uses: hashoom70/android-build-tools/.github/workflows/android.yml@5aca6993f99ddc0cd799d0f298d53f3a31995cb7
+    uses: hashoom70/android-build-tools/.github/workflows/android.yml@33f8c4f9a8ed54e040bf77095c1f68418fe7e53e
     with: { build-type: release, outputs: both, artifact-name: signed-test, retention-days: 1 }
     secrets:
       KEYSTORE_BASE64: ${{ needs.testkey.outputs.ks }}
       KEYSTORE_PASSWORD: throwaway123
       KEY_ALIAS: t
   release-nokey:
-    uses: hashoom70/android-build-tools/.github/workflows/android.yml@5aca6993f99ddc0cd799d0f298d53f3a31995cb7
+    uses: hashoom70/android-build-tools/.github/workflows/android.yml@33f8c4f9a8ed54e040bf77095c1f68418fe7e53e
     with: { build-type: release, artifact-name: nokey-test, retention-days: 1 }
